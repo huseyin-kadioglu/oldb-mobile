@@ -1,8 +1,10 @@
 import { StyleSheet, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
 import { API_BASE_URL } from '@/src/api/config';
 import { AppText, SecondaryButton } from '@/src/components/ui';
+import { useAuth } from '@/src/context/AuthContext';
 import { useThemeColors } from '@/src/hooks/useThemeColors';
 import i18n from '@/src/i18n';
 import { spacing } from '@/src/theme';
@@ -10,6 +12,8 @@ import { spacing } from '@/src/theme';
 export default function SettingsScreen() {
   const { t } = useTranslation();
   const colors = useThemeColors();
+  const router = useRouter();
+  const { signOut } = useAuth();
 
   return (
     <View style={[styles.padded, { backgroundColor: colors.background }]}>
@@ -21,8 +25,15 @@ export default function SettingsScreen() {
       <AppText variant="label" color={colors.textSecondary}>
         {t('settings.language')}
       </AppText>
-      <SecondaryButton label="Türkçe" onPress={() => i18n.changeLanguage('tr')} />
-      <SecondaryButton label="English" onPress={() => i18n.changeLanguage('en')} />
+      <SecondaryButton label={t('settings.turkish')} onPress={() => i18n.changeLanguage('tr')} />
+      <SecondaryButton label={t('settings.english')} onPress={() => i18n.changeLanguage('en')} />
+      <SecondaryButton
+        label={t('auth.logout')}
+        onPress={() => {
+          signOut();
+          router.replace('/(tabs)');
+        }}
+      />
     </View>
   );
 }

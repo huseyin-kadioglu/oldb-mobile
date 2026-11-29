@@ -34,17 +34,56 @@
     "checkIn": "I read today",
     "checkedIn": "Checked in today",
     "pageOf": "{{current}} / {{total}} pages",
-    "percent": "{{value}}%"
+    "percent": "{{value}}%",
+    "weekActivity": "This week",
+    "noGoal": "No goal",
+    "fromAuthor": "More by {{name}}",
+    "fromAuthorFallback": "From your most-read author",
+    "becauseYouRead": "Because you read",
+    "discussed": "Talked about",
+    "popularReviews": "Liked reviews",
+    "editorPicks": "Editor's picks",
+    "fromGenre": "Genre: {{genre}}"
   },
   "discover": {
     "title": "Discover",
     "searchPlaceholder": "Search books or authors",
     "empty": "No results found.",
-    "loadMore": "Load more"
+    "loadMore": "Load more",
+    "filters": "Filters",
+    "clearFilters": "Clear",
+    "genre": "Genre",
+    "author": "Author",
+    "books": "Books",
+    "authors": "Authors",
+    "editorChoice": "Editor's choice",
+    "ratingValue": "★ {{rating}}",
+    "sort": {
+      "mostRead": "Most read",
+      "highestRating": "Highest rated",
+      "mostFavorited": "Most favorited",
+      "newest": "Recently added",
+      "yearDesc": "Newer publications",
+      "yearAsc": "Older publications",
+      "titleAsc": "A–Z",
+      "titleDesc": "Z–A"
+    },
+    "minRating": {
+      "any": "Rating",
+      "3": "3+",
+      "4": "4+"
+    },
+    "lang": {
+      "any": "Language",
+      "tur": "Turkish",
+      "eng": "English"
+    }
   },
   "library": {
     "title": "My library",
     "empty": "No books on this shelf yet.",
+    "shelfCount": "{{label}} · {{count}}",
+    "chipCount": "{{label}} {{count}}",
     "shelves": {
       "reading": "Reading",
       "want": "Want to read",
@@ -67,14 +106,55 @@
     "markRead": "Mark as read",
     "addLibrary": "Add to library",
     "favorite": "Favorite",
+    "unfavorite": "Remove favorite",
+    "inLibrary": "In library",
+    "updateProgress": "Progress",
+    "status": "Reading status",
+    "yourRating": "Your rating",
+    "communityRating": "Community",
+    "rate": "Rate",
+    "ratingCount": "{{count}} ratings",
+    "otherBooks": "More by this author",
+    "similar": "Similar books",
     "noDescription": "No synopsis available yet."
+  },
+  "comment": {
+    "title": "Comments",
+    "write": "Write a comment",
+    "placeholder": "Write a comment",
+    "editPlaceholder": "Update your comment",
+    "save": "Post",
+    "update": "Update",
+    "spoiler": "Spoiler",
+    "reveal": "Show",
+    "edit": "Edit",
+    "delete": "Delete",
+    "like": "Like",
+    "empty": "No comments yet."
+  },
+  "author": {
+    "books": "Works",
+    "count": "{{count}} books",
+    "read": "{{count}} read",
+    "library": "{{count}} in library",
+    "rate": "Rate author",
+    "readBar": "Read",
+    "libraryBar": "In library",
+    "collection": "{{count}} / {{total}} · {{percent}}%",
+    "bioEmpty": "No biography.",
+    "years": "{{birth}}–{{death}}"
   },
   "progress": {
     "title": "Update page",
     "currentPage": "Current page",
     "save": "Save",
     "finish": "Finished",
-    "invalidPage": "Enter a valid page number."
+    "invalidPage": "Enter a valid page number.",
+    "minus": "−",
+    "plus": "+",
+    "decrease": "Previous page",
+    "increase": "Next page",
+    "remaining": "{{count}} pages left"
   },
   "profile": {
     "title": "Profile",
@@ -82,18 +162,78 @@
     "statsBooks": "Read",
     "statsPages": "Pages",
     "statsStreak": "Streak",
-    "guestHint": "Sign in to see your profile and shelves."
+    "guestHint": "Sign in to see your profile and shelves.",
+    "edit": "Edit profile",
+    "username": "Username",
+    "email": "Email",
+    "changePhoto": "Change photo",
+    "photoPermission": "Photo access is required to choose a picture.",
+    "invalidGoal": "Enter a valid yearly goal.",
+    "bio": "About",
+    "location": "Location",
+    "goal": "Yearly goal",
+    "followers": "Followers",
+    "following": "Following",
+    "follow": "Follow",
+    "unfollow": "Unfollow",
+    "favorites": "Favorites",
+    "reading": "Currently reading",
+    "history": "Reading history",
+    "activity": "Recent activity",
+    "seeAll": "All",
+    "reviews": "Reviews",
+    "genres": "Genres",
+    "showcases": "Showcase",
+    "addQuote": "Add quote",
+    "quote": "Quote",
+    "addFavoriteShowcase": "Showcase favorites",
+    "remove": "Remove",
+    "badges": "Badges",
+    "challenges": "Goals",
+    "points": "Contribution",
+    "thisYear": "This year",
+    "pages": "Pages",
+    "noBio": "No biography yet.",
+    "community": "Community"
+  },
+  "activity": {
+    "READ": "Read",
+    "COMPLETED": "Read",
+    "READLIST": "Reading list",
+    "LIBRARY": "Library",
+    "SHOPPING": "Shopping",
+    "DROPPED": "Dropped",
+    "FAVOURITE": "Favorite",
+    "LIKE": "Like"
+  },
+  "notifications": {
+    "title": "Notifications",
+    "empty": "No notifications yet.",
+    "markAll": "Mark all as read",
+    "someone": "Someone",
+    "aBook": "a book",
+    "follow": "{{actor}} followed you",
+    "commentLike": "{{actor}} liked your comment",
+    "sameBook": "{{actor}} is reading {{book}}",
+    "sameBookMany": "{{count}} people are also reading {{book}}",
+    "weekly": "New comment on the weekly pick: {{book}}",
+    "avatarApproved": "Your profile photo was approved",
+    "avatarRejected": "Your profile photo was rejected. You can upload a new one.",
+    "fallback": "New notification"
   },
   "settings": {
     "title": "Settings",
     "apiHint": "API URL is configured via EXPO_PUBLIC_API_URL.",
-    "language": "Language"
+    "language": "Language",
+    "turkish": "Turkish",
+    "english": "English"
   },
   "common": {
     "loading": "Loading…",
     "retry": "Retry",
     "cancel": "Cancel",
     "error": "Something went wrong.",
-    "save": "Save"
+    "save": "Save",
+    "done": "Done"
   }
 }

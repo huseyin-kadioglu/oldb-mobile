@@ -122,6 +122,7 @@ export function Field({
   autoCapitalize = 'none',
   keyboardType = 'default',
   placeholder,
+  multiline,
 }: {
   label: string;
   value: string;
@@ -130,6 +131,7 @@ export function Field({
   autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
   keyboardType?: 'default' | 'email-address' | 'numeric';
   placeholder?: string;
+  multiline?: boolean;
 }) {
   const colors = useThemeColors();
   return (
@@ -145,8 +147,11 @@ export function Field({
         keyboardType={keyboardType}
         placeholder={placeholder}
         placeholderTextColor={colors.textMuted}
+        multiline={multiline}
+        textAlignVertical={multiline ? 'top' : 'center'}
         style={[
           styles.input,
+          multiline ? styles.inputMultiline : null,
           {
             backgroundColor: colors.surfaceElevated,
             borderColor: colors.border,
@@ -193,15 +198,29 @@ export function BookCover({
   );
 }
 
-export function ProgressBar({ value }: { value: number }) {
+export function ProgressBar({
+  value,
+  color,
+  compact,
+}: {
+  value: number;
+  color?: string;
+  compact?: boolean;
+}) {
   const colors = useThemeColors();
   const clamped = Math.min(100, Math.max(0, value));
   return (
-    <View style={[styles.progressTrack, { backgroundColor: colors.border }]}>
+    <View
+      style={[
+        styles.progressTrack,
+        compact ? styles.progressTrackCompact : null,
+        { backgroundColor: colors.border },
+      ]}
+    >
       <View
         style={[
           styles.progressFill,
-          { width: `${clamped}%`, backgroundColor: colors.progress },
+          { width: `${clamped}%`, backgroundColor: color ?? colors.progress },
         ]}
       />
     </View>
@@ -244,8 +263,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: radii.md,
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 4,
+    paddingVertical: spacing.s12,
     fontSize: 16,
+  },
+  inputMultiline: {
+    minHeight: 96,
+    textAlignVertical: 'top',
   },
   cover: {
     borderRadius: radii.cover,
@@ -256,6 +279,9 @@ const styles = StyleSheet.create({
     height: 6,
     borderRadius: 999,
     overflow: 'hidden',
+  },
+  progressTrackCompact: {
+    height: 3,
   },
   progressFill: {
     height: '100%',

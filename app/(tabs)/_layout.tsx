@@ -3,6 +3,7 @@ import { Tabs } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 
+import { NotificationBell } from '@/src/components/NotificationBell';
 import { useThemeColors } from '@/src/hooks/useThemeColors';
 
 function TabIcon(props: {
@@ -35,6 +36,7 @@ export default function TabLayout() {
         name="index"
         options={{
           title: t('tabs.home'),
+          headerRight: () => <NotificationBell />,
           tabBarIcon: ({ color }) => (
             <TabIcon name="home" color={String(color)} />
           ),

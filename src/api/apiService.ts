@@ -5,12 +5,22 @@
 
 import { apiRequest } from '@/src/api/client';
 import type {
+  AppNotification,
+  AuthorDetail,
+  BadgeProgress,
+  BookComment,
   BookDto,
+  BookSocial,
   DailyReadCheckin,
   DiscoverPage,
+  FollowStats,
+  HomeFeed,
   LoginRequest,
   LoginResponse,
+  ProfileShowcase,
   ProfileSummary,
+  ReadCheckinHistory,
+  SearchSuggestions,
   SignupRequest,
   UserActivityPayload,
 } from '@/src/domain/types';
@@ -53,10 +63,28 @@ export async function updateProfile(payload: {
   yearlyBookGoal?: number;
   bio?: string;
   location?: string;
-}): Promise<unknown> {
-  return apiRequest('/profile/edit', {
+}): Promise<ProfileSummary> {
+  return apiRequest<ProfileSummary>('/profile/edit', {
     method: 'PUT',
     body: payload,
+    auth: true,
+  });
+}
+
+export async function uploadAvatar(file: {
+  uri: string;
+  name: string;
+  type: string;
+}): Promise<ProfileSummary> {
+  const body = new FormData();
+  body.append('file', {
+    uri: file.uri,
+    name: file.name,
+    type: file.type,
+  } as unknown as Blob);
+  return apiRequest<ProfileSummary>('/profile/avatar', {
+    method: 'POST',
+    body,
     auth: true,
   });
 }
@@ -91,8 +119,18 @@ export async function setDailyReadCheckin(
   });
 }
 
-export async function getHomeFeed(): Promise<Record<string, unknown>> {
-  return apiRequest('/home', { auth: true });
+export async function getHomeFeed(): Promise<HomeFeed> {
+  return apiRequest<HomeFeed>('/home', { auth: true });
+}
+
+export async function getReadCheckins(
+  username: string,
+  range = 'week'
+): Promise<ReadCheckinHistory> {
+  const params = new URLSearchParams({ range });
+  return apiRequest<ReadCheckinHistory>(
+    `/profile/${encodeURIComponent(username)}/read-checkins?${params}`
+  );
 }
 
 export async function getDiscoverBooks(
@@ -117,15 +155,140 @@ export async function getDiscoverBooks(
 export async function getSearchSuggestions(
   q: string,
   options?: { signal?: AbortSignal }
-): Promise<unknown> {
+): Promise<SearchSuggestions> {
   const params = new URLSearchParams({ q });
-  return apiRequest(`/search/suggestions?${params}`, {
+  return apiRequest<SearchSuggestions>(`/search/suggestions?${params}`, {
     signal: options?.signal,
+  });
+}
+
+export async function getRecentActivity(
+  limit = 8
+): Promise<{ username?: string; profileName?: string; bookTitle?: string; status?: string }[]> {
+  return apiRequest(`/activity/recent?limit=${limit}`);
+}
+
+export async function getBadges(username: string): Promise<BadgeProgress[]> {
+  return apiRequest<BadgeProgress[]>(
+    `/gamification/badges/${encodeURIComponent(username)}`
+  );
+}
+
+export async function setFeaturedBadge(badgeCode: string): Promise<unknown> {
+  return apiRequest('/profile/featured-badge', {
+    method: 'PUT',
+    body: { badgeCode },
+    auth: true,
+  });
+}
+
+export async function getFollowStats(username: string): Promise<FollowStats> {
+  return apiRequest<FollowStats>(
+    `/activity/follow/${encodeURIComponent(username)}/stats`,
+    { auth: true }
+  );
+}
+
+export async function followUser(username: string): Promise<FollowStats> {
+  return apiRequest<FollowStats>(`/activity/follow/${encodeURIComponent(username)}`, {
+    method: 'POST',
+    auth: true,
+  });
+}
+
+export async function unfollowUser(username: string): Promise<FollowStats> {
+  return apiRequest<FollowStats>(`/activity/follow/${encodeURIComponent(username)}`, {
+    method: 'DELETE',
+    auth: true,
+  });
+}
+
+export async function createShowcase(payload: {
+  type: string;
+  title?: string;
+  quote?: string;
+  bookId?: number;
+  bookIds?: number[];
+}): Promise<ProfileShowcase> {
+  return apiRequest<ProfileShowcase>('/profile/showcases', {
+    method: 'POST',
+    body: payload,
+    auth: true,
+  });
+}
+
+export async function deleteShowcase(id: number): Promise<void> {
+  await apiRequest(`/profile/showcases/${id}`, {
+    method: 'DELETE',
+    auth: true,
   });
 }
 
 export async function getBookById(id: number | string): Promise<BookDto> {
   return apiRequest<BookDto>(`/books/${id}`, { auth: true });
+}
+
+export async function getBookSocial(bookId: number | string): Promise<BookSocial> {
+  return apiRequest<BookSocial>(`/books/${bookId}/social`, { auth: true });
+}
+
+export async function getComments(
+  targetType: string,
+  targetId: number
+): Promise<BookComment[]> {
+  const params = new URLSearchParams({
+    targetType,
+    targetId: String(targetId),
+  });
+  return apiRequest<BookComment[]>(`/comments?${params}`, { auth: true });
+}
+
+export async function saveComment(payload: {
+  targetType: string;
+  targetId: number;
+  body: string;
+  spoiler: boolean;
+}): Promise<BookComment> {
+  return apiRequest<BookComment>('/comments', {
+    method: 'POST',
+    body: payload,
+    auth: true,
+  });
+}
+
+export async function deleteComment(id: number): Promise<void> {
+  await apiRequest(`/comments/${id}`, { method: 'DELETE', auth: true });
+}
+
+export async function toggleCommentLike(id: number): Promise<BookComment> {
+  return apiRequest<BookComment>(`/comments/${id}/like`, {
+    method: 'POST',
+    auth: true,
+  });
+}
+
+export async function toggleShelfStatus(payload: {
+  bookId: number;
+  authorId?: number | null;
+  actionType: string;
+}): Promise<unknown> {
+  return apiRequest('/userActivity/ghostMenu', {
+    method: 'POST',
+    body: payload,
+    auth: true,
+  });
+}
+
+export async function getAuthorById(id: number | string): Promise<AuthorDetail> {
+  return apiRequest<AuthorDetail>(`/authors/${id}`, { auth: true });
+}
+
+export async function rateAuthor(authorId: number, rating: number): Promise<void> {
+  await apiRequest(`/authors/${authorId}/rate`, {
+    method: 'POST',
+    body: { rating },
+    auth: true,
+  });
 }
 
 export async function createUserActivity(
@@ -134,6 +297,29 @@ export async function createUserActivity(
   return apiRequest('/userActivity/', {
     method: 'POST',
     body: activityDto,
+    auth: true,
+  });
+}
+
+export async function getNotifications(limit = 30): Promise<AppNotification[]> {
+  return apiRequest<AppNotification[]>(`/notifications?limit=${limit}`, { auth: true });
+}
+
+export async function getUnreadNotificationCount(): Promise<number> {
+  const result = await apiRequest<{ count?: number }>('/notifications/unread-count', {
+    auth: true,
+  });
+  return Number(result?.count ?? 0);
+}
+
+export async function markNotificationRead(id: number): Promise<void> {
+  await apiRequest(`/notifications/${id}/read`, { method: 'POST', auth: true });
+}
+
+export async function markNotificationsRead(): Promise<void> {
+  await apiRequest('/notifications/read', {
+    method: 'POST',
+    body: {},
     auth: true,
   });
 }

@@ -37,6 +37,8 @@ function RootNavigator() {
           headerStyle: { backgroundColor: colors.background },
           headerTintColor: colors.text,
           headerTitleStyle: { fontFamily: 'Georgia', fontWeight: '600' },
+          headerBackTitle: '',
+          headerBackButtonDisplayMode: 'minimal',
           contentStyle: { backgroundColor: colors.background },
         }}
       >
@@ -44,7 +46,13 @@ function RootNavigator() {
         <Stack.Screen name="(auth)/login" options={{ title: 'OLDB' }} />
         <Stack.Screen name="(auth)/signup" options={{ title: 'OLDB' }} />
         <Stack.Screen name="book/[id]" options={{ title: '' }} />
+        <Stack.Screen name="author/[id]" options={{ title: '' }} />
         <Stack.Screen name="settings/index" options={{ title: '' }} />
+        <Stack.Screen name="user/[username]" options={{ title: '' }} />
+        <Stack.Screen name="notifications" options={{ title: '' }} />
+        <Stack.Screen name="reviews/[username]" options={{ title: '' }} />
+        <Stack.Screen name="history/[username]" options={{ title: '' }} />
+        <Stack.Screen name="activity/[username]" options={{ title: '' }} />
       </Stack>
     </>
   );

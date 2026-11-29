@@ -34,17 +34,56 @@
     "checkIn": "Bugün okudum",
     "checkedIn": "Bugün işaretlendi",
     "pageOf": "{{current}} / {{total}} sayfa",
-    "percent": "%{{value}}"
+    "percent": "%{{value}}",
+    "weekActivity": "Bu hafta",
+    "noGoal": "Hedef yok",
+    "fromAuthor": "{{name}} — diğer eserler",
+    "fromAuthorFallback": "En çok okuduğun yazar",
+    "becauseYouRead": "Okuma geçmişine göre",
+    "discussed": "Konuşulanlar",
+    "popularReviews": "Beğenilen yorumlar",
+    "editorPicks": "Editör seçimi",
+    "fromGenre": "Tür: {{genre}}"
   },
   "discover": {
     "title": "Keşfet",
     "searchPlaceholder": "Kitap veya yazar ara",
     "empty": "Sonuç bulunamadı.",
-    "loadMore": "Daha fazla"
+    "loadMore": "Daha fazla",
+    "filters": "Filtreler",
+    "clearFilters": "Temizle",
+    "genre": "Tür",
+    "author": "Yazar",
+    "books": "Kitaplar",
+    "authors": "Yazarlar",
+    "editorChoice": "Editör seçimi",
+    "ratingValue": "★ {{rating}}",
+    "sort": {
+      "mostRead": "En çok okunan",
+      "highestRating": "En yüksek puan",
+      "mostFavorited": "En çok favori",
+      "newest": "Yeni eklenen",
+      "yearDesc": "Yeni yayın",
+      "yearAsc": "Eski yayın",
+      "titleAsc": "A–Z",
+      "titleDesc": "Z–A"
+    },
+    "minRating": {
+      "any": "Puan",
+      "3": "3+",
+      "4": "4+"
+    },
+    "lang": {
+      "any": "Dil",
+      "tur": "Türkçe",
+      "eng": "İngilizce"
+    }
   },
   "library": {
     "title": "Kütüphanem",
     "empty": "Bu rafta henüz kitap yok.",
+    "shelfCount": "{{label}} · {{count}}",
+    "chipCount": "{{label}} {{count}}",
     "shelves": {
       "reading": "Okunuyor",
       "want": "Okunacak",
@@ -67,14 +106,55 @@
     "markRead": "Okundu işaretle",
     "addLibrary": "Kütüphaneme ekle",
     "favorite": "Favorile",
+    "unfavorite": "Favoriden çıkar",
+    "inLibrary": "Kütüphanede",
+    "updateProgress": "İlerleme",
+    "status": "Okuma durumu",
+    "yourRating": "Senin puanın",
+    "communityRating": "Topluluk",
+    "rate": "Puanla",
+    "ratingCount": "{{count}} değerlendirme",
+    "otherBooks": "Yazarın diğer eserleri",
+    "similar": "Benzer kitaplar",
     "noDescription": "Bu kitap için özet henüz yok."
+  },
+  "comment": {
+    "title": "Yorumlar",
+    "write": "Yorum yaz",
+    "placeholder": "Yorum yaz",
+    "editPlaceholder": "Yorumunu güncelle",
+    "save": "Gönder",
+    "update": "Güncelle",
+    "spoiler": "Spoiler",
+    "reveal": "Göster",
+    "edit": "Düzenle",
+    "delete": "Sil",
+    "like": "Beğen",
+    "empty": "Henüz yorum yok."
+  },
+  "author": {
+    "books": "Eserler",
+    "count": "{{count}} kitap",
+    "read": "{{count}} okundu",
+    "library": "{{count}} kütüphanede",
+    "rate": "Yazarı puanla",
+    "readBar": "Okunan",
+    "libraryBar": "Kütüphanedeki",
+    "collection": "{{count}} / {{total}} · %{{percent}}",
+    "bioEmpty": "Biyografi yok.",
+    "years": "{{birth}}–{{death}}"
   },
   "progress": {
     "title": "Sayfa güncelle",
     "currentPage": "Bulunduğun sayfa",
     "save": "Kaydet",
     "finish": "Bitirdim",
-    "invalidPage": "Geçerli bir sayfa numarası gir."
+    "invalidPage": "Geçerli bir sayfa numarası gir.",
+    "minus": "−",
+    "plus": "+",
+    "decrease": "Bir sayfa azalt",
+    "increase": "Bir sayfa artır",
+    "remaining": "{{count}} sayfa kaldı"
   },
   "profile": {
     "title": "Profil",
@@ -82,18 +162,78 @@
     "statsBooks": "Okunan",
     "statsPages": "Sayfa",
     "statsStreak": "Seri",
-    "guestHint": "Profilini ve raflarını görmek için giriş yap."
+    "guestHint": "Profilini ve raflarını görmek için giriş yap.",
+    "edit": "Profili düzenle",
+    "username": "Kullanıcı adı",
+    "email": "E-posta",
+    "changePhoto": "Fotoğrafı değiştir",
+    "photoPermission": "Fotoğraf seçmek için izin gerekli.",
+    "invalidGoal": "Geçerli bir yıllık hedef gir.",
+    "bio": "Hakkında",
+    "location": "Konum",
+    "goal": "Yıllık hedef",
+    "followers": "Takipçi",
+    "following": "Takip",
+    "follow": "Takip et",
+    "unfollow": "Takipten çık",
+    "favorites": "Favoriler",
+    "reading": "Şu an okunan",
+    "history": "Okuma geçmişi",
+    "activity": "Son aktiviteler",
+    "seeAll": "Tümü",
+    "reviews": "Yorumlar",
+    "genres": "Tür dağılımı",
+    "showcases": "Vitrin",
+    "addQuote": "Alıntı ekle",
+    "quote": "Alıntı",
+    "addFavoriteShowcase": "Favorilerden vitrin",
+    "remove": "Kaldır",
+    "badges": "Rozetler",
+    "challenges": "Hedefler",
+    "points": "Katkı",
+    "thisYear": "Bu yıl",
+    "pages": "Sayfa",
+    "noBio": "Henüz bir biyografi yok.",
+    "community": "Topluluk"
+  },
+  "activity": {
+    "READ": "Okundu",
+    "COMPLETED": "Okundu",
+    "READLIST": "Okuma listesi",
+    "LIBRARY": "Kütüphane",
+    "SHOPPING": "Alınacaklar",
+    "DROPPED": "Bırakıldı",
+    "FAVOURITE": "Favori",
+    "LIKE": "Beğeni"
+  },
+  "notifications": {
+    "title": "Bildirimler",
+    "empty": "Henüz bildirim yok.",
+    "markAll": "Tümünü okundu işaretle",
+    "someone": "Birisi",
+    "aBook": "bir kitap",
+    "follow": "{{actor}} seni takip etti",
+    "commentLike": "{{actor}} yorumunu beğendi",
+    "sameBook": "{{actor}} {{book}} okuyor",
+    "sameBookMany": "{{count}} kişi {{book}} kitabını da okuyor",
+    "weekly": "Haftanın kitabına yorum geldi: {{book}}",
+    "avatarApproved": "Profil fotoğrafın onaylandı",
+    "avatarRejected": "Profil fotoğrafın reddedildi. Yeni bir fotoğraf yükleyebilirsin.",
+    "fallback": "Yeni bildirim"
   },
   "settings": {
     "title": "Ayarlar",
     "apiHint": "API adresi EXPO_PUBLIC_API_URL ile ayarlanır.",
-    "language": "Dil"
+    "language": "Dil",
+    "turkish": "Türkçe",
+    "english": "İngilizce"
   },
   "common": {
     "loading": "Yükleniyor…",
     "retry": "Yeniden dene",
     "cancel": "İptal",
     "error": "Bir hata oluştu.",
-    "save": "Kaydet"
+    "save": "Kaydet",
+    "done": "Bitti"
   }
 }

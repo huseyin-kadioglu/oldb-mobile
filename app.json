@@ -12,6 +12,7 @@
       "bundleIdentifier": "com.oldb.mobile"
     },
     "android": {
+      "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "backgroundColor": "#F4F0E6",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -31,6 +32,12 @@
       "expo-secure-store",
       "expo-localization",
       "expo-image",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Profil fotoğrafı seçmek için fotoğraflara erişim gerekir."
+        }
+      ],
       [
         "expo-splash-screen",
         {

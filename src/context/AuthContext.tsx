@@ -23,6 +23,7 @@ type AuthContextValue = {
   signIn: (payload: LoginRequest) => Promise<void>;
   signUp: (payload: SignupRequest) => Promise<void>;
   signOut: () => Promise<void>;
+  patchUser: (partial: Partial<SessionUser>) => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -76,6 +77,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await createAccount(payload);
   }, []);
 
+  const patchUser = useCallback(async (partial: Partial<SessionUser>) => {
+    setUser((current) => {
+      if (!current) return current;
+      const next = { ...current, ...partial };
+      saveSession(next);
+      return next;
+    });
+  }, []);
+
   const value = useMemo(
     () => ({
       user,
@@ -84,8 +94,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signIn,
       signUp,
       signOut,
+      patchUser,
     }),
-    [user, isLoading, signIn, signUp, signOut]
+    [user, isLoading, signIn, signUp, signOut, patchUser]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

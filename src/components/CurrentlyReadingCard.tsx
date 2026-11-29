@@ -2,7 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { AppText, BookCover, PrimaryButton, ProgressBar } from '@/src/components/ui';
+import { AppText, BookCover, ProgressBar } from '@/src/components/ui';
 import type { ContinueReadingBook } from '@/src/domain/types';
 import { readingProgressPercent } from '@/src/domain/statuses';
 import { useThemeColors } from '@/src/hooks/useThemeColors';
@@ -30,9 +30,6 @@ export function CurrentlyReadingCard({
         { backgroundColor: colors.surface, borderColor: colors.border },
       ]}
     >
-      <AppText variant="label" color={colors.accent}>
-        {t('home.currentlyReading')}
-      </AppText>
       <Pressable onPress={onPressBook} style={styles.row}>
         <BookCover uri={book.coverUrl} width={84} height={126} />
         <View style={styles.meta}>
@@ -62,7 +59,11 @@ export function CurrentlyReadingCard({
           ) : null}
         </View>
       </Pressable>
-      <PrimaryButton label={t('home.updateProgress')} onPress={onUpdateProgress} />
+      <Pressable onPress={onUpdateProgress} hitSlop={8}>
+        <AppText variant="caption" color={colors.primary}>
+          {t('home.updateProgress')}
+        </AppText>
+      </Pressable>
     </View>
   );
 }
@@ -72,7 +73,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radii.lg,
     padding: spacing.md,
-    gap: spacing.md,
+    gap: spacing.sm,
   },
   row: {
     flexDirection: 'row',

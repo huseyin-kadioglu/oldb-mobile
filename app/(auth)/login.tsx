@@ -47,7 +47,11 @@ export default function LoginScreen() {
       style={{ flex: 1, backgroundColor: colors.background }}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <ScrollView contentContainerStyle={styles.container}>
+      <ScrollView
+        contentContainerStyle={styles.container}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+      >
         <AppText variant="brand">{t('brand.name')}</AppText>
         <AppText color={colors.textSecondary}>{t('auth.welcome')}</AppText>
         <Field

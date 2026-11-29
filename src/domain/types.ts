@@ -21,26 +21,164 @@ export type LoginResponse = {
 };
 
 export type ContinueReadingBook = {
-  bookId: number;
+  /** API field. Prefer `readingBookId`. */
+  id?: number;
+  bookId?: number;
   title?: string;
   authorName?: string;
+  authorId?: number | null;
   coverUrl?: string | null;
   currentPage?: number | null;
   pageCount?: number | null;
+  progressPercent?: number | null;
   updatedAt?: string | null;
+  lastUpdated?: string | null;
 };
+
+export function readingBookId(book: ContinueReadingBook): number | null {
+  const id = book.bookId ?? book.id;
+  return id == null ? null : id;
+}
 
 export type ProfileSummary = {
   profileName?: string;
   username?: string;
+  email?: string;
+  bio?: string | null;
+  location?: string | null;
   avatarUrl?: string | null;
   readingStreak?: number | null;
   yearlyBookGoal?: number | null;
   bookRead?: number | null;
   bookReadThisYear?: number | null;
+  bookReadThisMonth?: number | null;
   totalPagesRead?: number | null;
+  averageRating?: number | null;
+  contributionPoint?: number | null;
   continueReading?: ContinueReadingBook[];
+  favoriteBooks?: BookDto[];
+  readList?: BookDto[];
+  readBooks?: BookDto[];
+  shoppingBooks?: BookDto[];
+  showcases?: ProfileShowcase[];
+  showcaseLimit?: number;
+  genrePreferences?: GenrePreference[];
+  reviews?: ProfileReview[];
+  recentActivity?: ProfileActivity[];
+  challenges?: ProfileChallenge[];
+  featuredBadge?: FeaturedBadge | null;
+  earnedBadgeCount?: number | null;
   role?: string;
+};
+
+export type ProfileShowcase = {
+  id: number;
+  type?: string;
+  title?: string | null;
+  description?: string | null;
+  quote?: string | null;
+  bookId?: number | null;
+  bookTitle?: string | null;
+  authorName?: string | null;
+  coverUrl?: string | null;
+  books?: {
+    bookId?: number;
+    title?: string;
+    authorName?: string | null;
+    coverUrl?: string | null;
+  }[];
+};
+
+export type GenrePreference = {
+  genre: string;
+  count?: number;
+  percent?: number;
+};
+
+export type ProfileReview = {
+  bookId?: number;
+  coverUrl?: string | null;
+  title?: string;
+  year?: number | null;
+  authorName?: string | null;
+  readDate?: string | null;
+  comment?: string | null;
+  rating?: number | null;
+};
+
+export type ProfileActivity = {
+  bookId?: number;
+  bookTitle?: string;
+  coverUrl?: string | null;
+  authorName?: string | null;
+  readDate?: string | null;
+  updateDate?: string | null;
+  rating?: number | null;
+  comment?: string | null;
+  status?: string | null;
+};
+
+export type ProfileChallenge = {
+  code?: string;
+  title?: string;
+  goal?: number;
+  progress?: number;
+  percent?: number;
+};
+
+export type FeaturedBadge = {
+  code?: string;
+  title?: string;
+  description?: string | null;
+  icon?: string | null;
+};
+
+export type BadgeProgress = {
+  code: string;
+  title?: string;
+  description?: string | null;
+  icon?: string | null;
+  percent?: number;
+  earned?: boolean;
+  featured?: boolean;
+};
+
+export type FollowStats = {
+  followerCount?: number;
+  followingCount?: number;
+  following?: boolean;
+};
+
+export type SearchSuggestions = {
+  books?: {
+    id: number;
+    title?: string;
+    authorName?: string | null;
+    coverUrl?: string | null;
+    averageRating?: number | null;
+    ratingCount?: number | null;
+  }[];
+  authors?: {
+    id: number;
+    name?: string;
+    imageUrl?: string | null;
+    bookCount?: number;
+  }[];
+};
+
+export type AppNotification = {
+  id: number;
+  type?: string;
+  actorId?: number | null;
+  actorUsername?: string | null;
+  actorAvatarUrl?: string | null;
+  bookId?: number | null;
+  bookTitle?: string | null;
+  targetCommentId?: number | null;
+  count?: number;
+  linkPath?: string | null;
+  read?: boolean;
+  createdAt?: string | null;
 };
 
 export type BookDto = {
@@ -57,6 +195,7 @@ export type BookDto = {
   genres?: string[] | string | null;
   averageRating?: number | null;
   ratingCount?: number | null;
+  publicationYear?: number | null;
   currentPage?: number | null;
   liked?: boolean;
   favourite?: boolean;
@@ -85,6 +224,83 @@ export type DailyReadCheckin = {
   streak?: number;
   readingStreak?: number;
   date?: string;
+  today?: string;
+};
+
+export type ReadCheckinHistory = {
+  range?: string;
+  from?: string;
+  to?: string;
+  dates?: string[];
+  readingStreak?: number;
+  totalDays?: number;
+};
+
+export type CommunityBook = {
+  id: number;
+  title?: string;
+  coverUrl?: string | null;
+  authorId?: number | null;
+  authorName?: string | null;
+};
+
+export type HomeFeed = {
+  stoaPicks?: CommunityBook[];
+  discussed?: CommunityBook[];
+  popularReviews?: CommunityReview[];
+  fromMostReadAuthor?: CommunityBook[];
+  mostReadAuthorName?: string | null;
+  mostReadAuthorId?: number | null;
+  fromFavoriteGenres?: CommunityBook[];
+  favoriteGenreLabel?: string | null;
+  becauseYouRead?: CommunityBook[];
+};
+
+export type CommunityReview = {
+  bookId?: number;
+  title?: string;
+  coverUrl?: string | null;
+  username?: string | null;
+  profileName?: string | null;
+  comment?: string | null;
+  rating?: number | null;
+  likeCount?: number | null;
+  spoiler?: boolean;
+  readDate?: string | null;
+};
+
+export type BookComment = {
+  id: number;
+  userId?: number;
+  username?: string;
+  profileName?: string;
+  body?: string;
+  spoiler?: boolean;
+  likeCount?: number;
+  likedByMe?: boolean;
+  rating?: number | null;
+  createdAt?: string;
+};
+
+export type BookSocial = {
+  authorOtherBooks?: BookDto[];
+};
+
+export type AuthorDetail = {
+  id: number;
+  name?: string;
+  portrait?: string | null;
+  birthYear?: number | null;
+  deathYear?: number | null;
+  description?: string | null;
+  country?: string | null;
+  books?: BookDto[];
+  totalBookCount?: number;
+  userReadCount?: number;
+  userLibraryCount?: number;
+  averageRating?: number;
+  ratingCount?: number;
+  userRating?: number;
 };
 
 export type UserActivityPayload = {
