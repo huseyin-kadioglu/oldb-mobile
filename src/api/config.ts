@@ -22,5 +22,5 @@ export function resolveMediaUrl(url?: string | null): string | null {
   if (value.startsWith('/')) {
     return `${API_BASE_URL}${value}`;
   }
-  return value;
+  return `${API_BASE_URL}/${value.replace(/^\/+/, '')}`;
 }

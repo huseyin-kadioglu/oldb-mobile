@@ -56,21 +56,21 @@ export const lightColors: ThemeColors = {
 };
 
 export const darkColors: ThemeColors = {
-  background: palette.darkBrown,
-  surface: '#3A332A',
-  surfaceElevated: '#463E34',
-  border: '#5C5146',
-  text: palette.cream,
-  textSecondary: '#C9C0AE',
-  textMuted: '#A89F8C',
-  primary: palette.antiqueGold,
-  primaryContrast: palette.darkBrown,
-  accent: palette.antiqueGold,
-  progress: palette.sage,
-  tabBar: '#3A332A',
-  tabInactive: '#A89F8C',
+  background: '#211E19',
+  surface: '#302A22',
+  surfaceElevated: '#3A332A',
+  border: '#42392E',
+  text: '#F3EBDD',
+  textSecondary: '#B9AD98',
+  textMuted: '#8E8372',
+  primary: '#C3A66B',
+  primaryContrast: '#211E19',
+  accent: '#C3A66B',
+  progress: '#819879',
+  tabBar: '#211E19',
+  tabInactive: '#8E8372',
   danger: '#D98989',
-  overlay: 'rgba(0, 0, 0, 0.55)',
+  overlay: 'rgba(18, 16, 13, 0.62)',
 };
 
 export function getThemeColors(scheme: ColorSchemeName): ThemeColors {

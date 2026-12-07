@@ -22,19 +22,19 @@ export const typography = {
   } satisfies TextStyle,
   sectionTitle: {
     fontFamily: fonts.display,
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: '600',
   } satisfies TextStyle,
   bookTitle: {
     fontFamily: fonts.display,
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: '600',
   } satisfies TextStyle,
   body: {
     fontFamily: fonts.body,
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '400',
-    lineHeight: 24,
+    lineHeight: 22,
   } satisfies TextStyle,
   bodySmall: {
     fontFamily: fonts.body,
@@ -67,6 +67,7 @@ export const spacing = {
   sm: 8,
   s12: 12,
   md: 16,
+  screen: 20,
   lg: 24,
   xl: 32,
   xxl: 48,
@@ -74,7 +75,7 @@ export const spacing = {
 
 export const radii = {
   sm: 6,
-  md: 10,
-  lg: 14,
-  cover: 4,
+  md: 12,
+  lg: 16,
+  cover: 6,
 } as const;

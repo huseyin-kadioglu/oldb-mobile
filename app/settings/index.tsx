@@ -1,5 +1,6 @@
+import { useLayoutEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useNavigation, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
 import { API_BASE_URL } from '@/src/api/config';
@@ -14,10 +15,15 @@ export default function SettingsScreen() {
   const colors = useThemeColors();
   const router = useRouter();
   const { signOut } = useAuth();
+  const navigation = useNavigation();
+  const language = i18n.language?.startsWith('en') ? 'en' : 'tr';
+
+  useLayoutEffect(() => {
+    navigation.setOptions({ title: t('settings.title') });
+  }, [navigation, t]);
 
   return (
     <View style={[styles.padded, { backgroundColor: colors.background }]}>
-      <AppText variant="screenTitle">{t('settings.title')}</AppText>
       <AppText color={colors.textSecondary}>{t('settings.apiHint')}</AppText>
       <AppText variant="caption" color={colors.textMuted}>
         {API_BASE_URL}
@@ -25,8 +31,16 @@ export default function SettingsScreen() {
       <AppText variant="label" color={colors.textSecondary}>
         {t('settings.language')}
       </AppText>
-      <SecondaryButton label={t('settings.turkish')} onPress={() => i18n.changeLanguage('tr')} />
-      <SecondaryButton label={t('settings.english')} onPress={() => i18n.changeLanguage('en')} />
+      <SecondaryButton
+        label={t('settings.turkish')}
+        selected={language === 'tr'}
+        onPress={() => i18n.changeLanguage('tr')}
+      />
+      <SecondaryButton
+        label={t('settings.english')}
+        selected={language === 'en'}
+        onPress={() => i18n.changeLanguage('en')}
+      />
       <SecondaryButton
         label={t('auth.logout')}
         onPress={() => {
@@ -41,7 +55,7 @@ export default function SettingsScreen() {
 const styles = StyleSheet.create({
   padded: {
     flex: 1,
-    padding: spacing.lg,
-    gap: spacing.md,
+    padding: spacing.screen,
+    gap: spacing.s12,
   },
 });

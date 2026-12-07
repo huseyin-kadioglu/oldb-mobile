@@ -23,6 +23,7 @@ import type {
   SearchSuggestions,
   SignupRequest,
   UserActivityPayload,
+  YearPage,
 } from '@/src/domain/types';
 
 function localDateIso(): string {
@@ -277,6 +278,10 @@ export async function toggleShelfStatus(payload: {
     body: payload,
     auth: true,
   });
+}
+
+export async function getBooksByPublishYear(year: number | string): Promise<YearPage> {
+  return apiRequest<YearPage>(`/books/publishYear/${year}`);
 }
 
 export async function getAuthorById(id: number | string): Promise<AuthorDetail> {

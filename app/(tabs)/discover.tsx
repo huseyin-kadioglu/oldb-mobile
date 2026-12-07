@@ -1,14 +1,18 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   FlatList,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
   TextInput,
+  useColorScheme,
   useWindowDimensions,
   View,
 } from 'react-native';
 import { Image } from 'expo-image';
+import FontAwesome from '@expo/vector-icons/FontAwesome';
+import { BlurTargetView, BlurView } from 'expo-blur';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
@@ -23,18 +27,10 @@ import {
   LoadingBlock,
 } from '@/src/components/ui';
 import type { BookDto, SearchSuggestions } from '@/src/domain/types';
+import { useReduceMotion } from '@/src/hooks/useReduceMotion';
 import { useThemeColors } from '@/src/hooks/useThemeColors';
 import { coverWidthFor } from '@/src/storage/gridColumns';
-import i18n from '@/src/i18n';
 import { radii, spacing, typography } from '@/src/theme';
-
-function formatRating(value: number): string {
-  const locale = i18n.language?.startsWith('en') ? 'en' : 'tr';
-  return new Intl.NumberFormat(locale, {
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
-  }).format(value);
-}
 
 const SORTS = [
   'mostRead',
@@ -53,9 +49,13 @@ const LANGS = ['', 'tur', 'eng'] as const;
 export default function DiscoverScreen() {
   const { t } = useTranslation();
   const colors = useThemeColors();
+  const scheme = useColorScheme();
+  const reduceMotion = useReduceMotion();
   const router = useRouter();
+  const inputRef = useRef<{ blur: () => void } | null>(null);
+  const blurTarget = useRef<ComponentRef<typeof View> | null>(null);
   const { width } = useWindowDimensions();
-  const coverWidth = coverWidthFor(width, 4, spacing.md, spacing.sm);
+  const coverWidth = coverWidthFor(width, 4, spacing.screen, spacing.sm);
 
   const [query, setQuery] = useState('');
   const [debounced, setDebounced] = useState('');
@@ -68,6 +68,13 @@ export default function DiscoverScreen() {
   const [language, setLanguage] = useState<(typeof LANGS)[number]>('');
   const [editorChoice, setEditorChoice] = useState(false);
   const [suggestions, setSuggestions] = useState<SearchSuggestions | null>(null);
+  const [suggestLoading, setSuggestLoading] = useState(false);
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [searchBottom, setSearchBottom] = useState(0);
+  const [showAll, setShowAll] = useState(false);
+  const [allBooks, setAllBooks] = useState<BookDto[]>([]);
+  const [allTotal, setAllTotal] = useState(0);
+  const [allLoading, setAllLoading] = useState(false);
 
   const [books, setBooks] = useState<BookDto[]>([]);
   const [page, setPage] = useState(0);
@@ -80,13 +87,18 @@ export default function DiscoverScreen() {
     return () => clearTimeout(id);
   }, [query]);
 
+  useEffect(() => {
+    setShowAll(false);
+    setAllBooks([]);
+    setAllTotal(0);
+  }, [debounced]);
+
   const load = useCallback(
     async (pageIndex: number, append: boolean) => {
       setError(null);
       if (!append) setLoading(true);
       try {
         const result = await getDiscoverBooks({
-          q: debounced || undefined,
           sort,
           genre: genre.trim() || undefined,
           author: authorId ? undefined : authorName.trim() || undefined,
@@ -107,7 +119,7 @@ export default function DiscoverScreen() {
         setLoading(false);
       }
     },
-    [authorId, authorName, debounced, editorChoice, genre, language, minRating, sort, t]
+    [authorId, authorName, editorChoice, genre, language, minRating, sort, t]
   );
 
   useEffect(() => {
@@ -117,14 +129,50 @@ export default function DiscoverScreen() {
   useEffect(() => {
     if (debounced.length < 2) {
       setSuggestions(null);
+      setSuggestLoading(false);
       return;
     }
     const controller = new AbortController();
+    setSuggestLoading(true);
     getSearchSuggestions(debounced, { signal: controller.signal })
-      .then(setSuggestions)
-      .catch(() => setSuggestions(null));
+      .then((next) => {
+        if (!controller.signal.aborted) setSuggestions(next);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setSuggestions(null);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setSuggestLoading(false);
+      });
     return () => controller.abort();
   }, [debounced]);
+
+  const closeSearch = () => {
+    setQuery('');
+    setDebounced('');
+    setSuggestions(null);
+    setShowAll(false);
+    setAllBooks([]);
+    setSearchFocused(false);
+    inputRef.current?.blur();
+  };
+
+  const expandResults = async () => {
+    const q = query.trim();
+    if (q.length < 2) return;
+    setShowAll(true);
+    setAllLoading(true);
+    try {
+      const result = await getDiscoverBooks({ q, page: 0, size: 24 });
+      setAllBooks(result.content ?? []);
+      setAllTotal(result.totalElements ?? result.content?.length ?? 0);
+    } catch (e) {
+      setError(extractApiErrorMessage(e, t('common.error')));
+      setAllBooks([]);
+    } finally {
+      setAllLoading(false);
+    }
+  };
 
   const clearFilters = () => {
     setGenre('');
@@ -140,31 +188,94 @@ export default function DiscoverScreen() {
     backgroundColor: colors.surfaceElevated,
   });
 
-  const showingSuggestions = !!(
-    suggestions && (suggestions.books?.length || suggestions.authors?.length)
-  );
+  const bookHits = (suggestions?.books ?? [])
+    .filter((book, index, list) => list.findIndex((item) => item.id === book.id) === index)
+    .slice(0, 6);
+  const authorHits = (suggestions?.authors ?? []).slice(0, 6);
+  const visibleBooks = showAll ? allBooks : bookHits;
+  const bookCount = showAll ? allTotal : bookHits.length;
+  const searchOpen = searchFocused || query.trim().length > 0;
+
+  const openBook = (bookId: number) => {
+    closeSearch();
+    router.push({ pathname: '/book/[id]', params: { id: String(bookId) } });
+  };
+
+  const openAuthor = (id: number) => {
+    closeSearch();
+    router.push({ pathname: '/author/[id]', params: { id: String(id) } });
+  };
+
+  const authorLine = (author: { bookCount?: number; country?: string | null }) =>
+    [author.bookCount ? t('discover.workCount', { count: author.bookCount }) : '', author.country]
+      .filter(Boolean)
+      .join(' · ');
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <View style={styles.searchWrap}>
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          placeholder={t('discover.searchPlaceholder')}
-          placeholderTextColor={colors.textMuted}
-          style={[
-            styles.search,
-            {
-              backgroundColor: colors.surfaceElevated,
-              borderColor: colors.border,
-              color: colors.text,
-            },
-          ]}
-          autoCapitalize="none"
-          returnKeyType="search"
-        />
+      <View
+        style={styles.searchWrap}
+        onLayout={(event) => {
+          const { y, height } = event.nativeEvent.layout;
+          setSearchBottom(y + height);
+        }}
+      >
+        <View style={styles.searchRow}>
+          <View
+            style={[
+              styles.searchField,
+              {
+                backgroundColor: colors.surfaceElevated,
+                borderColor: colors.border,
+              },
+            ]}
+          >
+            <FontAwesome name="search" size={14} color={colors.textMuted} />
+            <TextInput
+              ref={(node) => {
+                inputRef.current = node as { blur: () => void } | null;
+              }}
+              value={query}
+              onChangeText={setQuery}
+              onFocus={() => {
+                setSearchFocused(true);
+                setFiltersOpen(false);
+              }}
+              placeholder={t('discover.searchPlaceholder')}
+              placeholderTextColor={colors.textMuted}
+              style={[styles.searchInput, { color: colors.text }]}
+              autoCapitalize="none"
+              returnKeyType="search"
+            />
+            {query.length > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={closeSearch}
+                hitSlop={8}
+                style={styles.iconHit}
+              >
+                <FontAwesome name="times" size={14} color={colors.textMuted} />
+              </Pressable>
+            ) : null}
+          </View>
+          {searchOpen ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={closeSearch}
+              hitSlop={8}
+              style={styles.cancelHit}
+            >
+              <AppText color={colors.primary}>{t('discover.cancel')}</AppText>
+            </Pressable>
+          ) : null}
+        </View>
       </View>
 
+      <BlurTargetView
+        ref={blurTarget}
+        pointerEvents={searchOpen ? 'none' : 'auto'}
+        style={{ flex: 1 }}
+      >
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -176,6 +287,7 @@ export default function DiscoverScreen() {
           <Pressable
             key={id}
             onPress={() => setSort(id)}
+            hitSlop={6}
             style={[styles.chip, chip(sort === id)]}
           >
             <AppText
@@ -186,15 +298,27 @@ export default function DiscoverScreen() {
             </AppText>
           </Pressable>
         ))}
-        <Pressable onPress={() => setFiltersOpen((open) => !open)} style={[styles.chip, chip(filtersOpen)]}>
+        <Pressable onPress={() => setFiltersOpen((open) => !open)} hitSlop={6} style={[styles.chip, chip(filtersOpen)]}>
           <AppText variant="caption" color={filtersOpen ? colors.primary : colors.text}>
             {t('discover.filters')}
           </AppText>
         </Pressable>
       </ScrollView>
 
-      {filtersOpen ? (
-        <View style={styles.filters}>
+      <Modal
+        visible={filtersOpen}
+        transparent
+        animationType={reduceMotion ? 'none' : 'fade'}
+        onRequestClose={() => setFiltersOpen(false)}
+      >
+        <Pressable
+          style={[styles.filterBackdrop, { backgroundColor: colors.overlay }]}
+          onPress={() => setFiltersOpen(false)}
+        >
+        <Pressable
+          style={[styles.filters, { backgroundColor: colors.surface, borderColor: colors.border }]}
+          onPress={() => undefined}
+        >
           <TextInput
             value={genre}
             onChangeText={setGenre}
@@ -244,8 +368,9 @@ export default function DiscoverScreen() {
               <AppText variant="caption">{t('discover.clearFilters')}</AppText>
             </Pressable>
           </ScrollView>
-        </View>
-      ) : null}
+        </Pressable>
+        </Pressable>
+      </Modal>
 
       {authorId ? (
         <Pressable onPress={() => { setAuthorId(null); setAuthorName(''); }} style={styles.activeAuthor}>
@@ -255,87 +380,9 @@ export default function DiscoverScreen() {
         </Pressable>
       ) : null}
 
-      {showingSuggestions && suggestions ? (
-        <ScrollView
-          style={[styles.suggest, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}
-          contentContainerStyle={styles.suggestContent}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-        >
-          {suggestions.books?.length ? (
-            <View style={styles.suggestBlock}>
-              <AppText variant="sectionTitle">{t('discover.books')}</AppText>
-              {suggestions.books
-                .filter((book, index, list) => list.findIndex((item) => item.id === book.id) === index)
-                .slice(0, 6)
-                .map((book) => {
-                const rating = Number(book.averageRating ?? 0);
-                const rated = Number(book.ratingCount ?? 0) > 0 && rating > 0;
-                return (
-                  <Pressable
-                    key={book.id}
-                    style={styles.suggestRow}
-                    onPress={() =>
-                      router.push({ pathname: '/book/[id]', params: { id: String(book.id) } })
-                    }
-                  >
-                    <BookCover uri={book.coverUrl} width={36} height={54} />
-                    <View style={styles.suggestText}>
-                      <AppText numberOfLines={1}>{book.title}</AppText>
-                      {book.authorName ? (
-                        <AppText variant="caption" color={colors.textSecondary} numberOfLines={1}>
-                          {book.authorName}
-                        </AppText>
-                      ) : null}
-                      {rated ? (
-                        <AppText variant="caption" color={colors.accent}>
-                          {t('discover.ratingValue', { rating: formatRating(rating) })}
-                        </AppText>
-                      ) : null}
-                    </View>
-                  </Pressable>
-                );
-              })}
-            </View>
-          ) : null}
-          {suggestions.authors?.length ? (
-            <View style={styles.suggestBlock}>
-              <AppText variant="sectionTitle">{t('discover.authors')}</AppText>
-              {suggestions.authors.slice(0, 6).map((author) => {
-                const portrait = resolveMediaUrl(author.imageUrl);
-                return (
-                  <Pressable
-                    key={author.id}
-                    style={styles.suggestRow}
-                    onPress={() =>
-                      router.push({
-                        pathname: '/author/[id]',
-                        params: { id: String(author.id) },
-                      })
-                    }
-                  >
-                    <View style={[styles.portrait, { borderColor: colors.accent, backgroundColor: colors.surface }]}>
-                      {portrait ? (
-                        <Image source={{ uri: portrait }} style={styles.portraitImage} contentFit="cover" />
-                      ) : (
-                        <AppText variant="caption">{author.name?.slice(0, 1)}</AppText>
-                      )}
-                    </View>
-                    <AppText numberOfLines={1}>{author.name}</AppText>
-                  </Pressable>
-                );
-              })}
-            </View>
-          ) : null}
-        </ScrollView>
-      ) : null}
-
-      {debounced.length >= 2 && !showingSuggestions ? (
-        <EmptyState message={error ?? t('discover.empty')} />
-      ) : null}
-      {debounced.length < 2 && loading && books.length === 0 ? (
+      {loading && books.length === 0 ? (
         <LoadingBlock />
-      ) : debounced.length < 2 ? (
+      ) : (
         <FlatList
           key="discover-4"
           data={books}
@@ -351,6 +398,110 @@ export default function DiscoverScreen() {
           ListEmptyComponent={<EmptyState message={error ?? t('discover.empty')} />}
           renderItem={({ item }) => <BookCard book={item} width={coverWidth} />}
         />
+      )}
+      </BlurTargetView>
+
+      {searchOpen ? (
+        <View style={[styles.overlay, { top: searchBottom }]}>
+          <BlurView
+            intensity={32}
+            tint={scheme === 'dark' ? 'dark' : 'light'}
+            blurMethod="dimezisBlurView"
+            blurTarget={blurTarget}
+            style={StyleSheet.absoluteFill}
+          />
+          <View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }]}
+          />
+          <ScrollView
+            style={styles.overlayScroll}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            contentContainerStyle={styles.overlayContent}
+          >
+            {debounced.length >= 2 && suggestLoading && authorHits.length === 0 && bookHits.length === 0 ? (
+              <LoadingBlock />
+            ) : null}
+            {authorHits.length > 0 ? (
+              <View style={styles.suggestBlock}>
+                <View style={styles.sectionHead}>
+                  <AppText variant="label">{t('discover.authors')}</AppText>
+                  <AppText variant="caption" color={colors.textMuted}>
+                    {t('discover.resultCount', { count: authorHits.length })}
+                  </AppText>
+                </View>
+                {authorHits.map((author) => {
+                  const portrait = resolveMediaUrl(author.imageUrl);
+                  const meta = authorLine(author);
+                  return (
+                    <Pressable
+                      key={author.id}
+                      accessibilityRole="button"
+                      style={styles.suggestRow}
+                      onPress={() => openAuthor(author.id)}
+                    >
+                      <View style={[styles.portrait, { borderColor: colors.border, backgroundColor: colors.surface }]}>
+                        {portrait ? (
+                          <Image source={{ uri: portrait }} style={styles.portraitImage} contentFit="cover" />
+                        ) : (
+                          <AppText variant="caption">{author.name?.slice(0, 1)}</AppText>
+                        )}
+                      </View>
+                      <View style={styles.suggestText}>
+                        <AppText numberOfLines={1}>{author.name}</AppText>
+                        {meta ? (
+                          <AppText variant="caption" color={colors.textSecondary} numberOfLines={1}>
+                            {meta}
+                          </AppText>
+                        ) : null}
+                      </View>
+                      <FontAwesome name="chevron-right" size={12} color={colors.textMuted} />
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : null}
+            {visibleBooks.length > 0 || allLoading ? (
+              <View style={[styles.suggestBlock, authorHits.length > 0 ? styles.sectionRule : null, authorHits.length > 0 ? { borderColor: colors.border } : null]}>
+                <View style={styles.sectionHead}>
+                  <AppText variant="label">{t('discover.books')}</AppText>
+                  <AppText variant="caption" color={colors.textMuted}>
+                    {t('discover.resultCount', { count: bookCount })}
+                  </AppText>
+                </View>
+                {allLoading ? <LoadingBlock /> : null}
+                {visibleBooks.map((book) => (
+                  <Pressable
+                    key={book.id}
+                    accessibilityRole="button"
+                    style={styles.suggestRow}
+                    onPress={() => openBook(book.id)}
+                  >
+                    <BookCover uri={book.coverUrl} width={36} height={54} />
+                    <View style={styles.suggestText}>
+                      <AppText numberOfLines={1}>{book.title}</AppText>
+                      {book.authorName ? (
+                        <AppText variant="caption" color={colors.textSecondary} numberOfLines={1}>
+                          {book.authorName}
+                        </AppText>
+                      ) : null}
+                    </View>
+                    <FontAwesome name="chevron-right" size={12} color={colors.textMuted} />
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
+            {debounced.length >= 2 && !suggestLoading && !allLoading && authorHits.length === 0 && visibleBooks.length === 0 ? (
+              <EmptyState message={t('discover.empty')} />
+            ) : null}
+            {!showAll && debounced.length >= 2 && (authorHits.length > 0 || bookHits.length > 0) ? (
+              <Pressable accessibilityRole="button" onPress={expandResults} style={styles.showAll}>
+                <AppText color={colors.primary}>{t('discover.showAll')} →</AppText>
+              </Pressable>
+            ) : null}
+          </ScrollView>
+        </View>
       ) : null}
     </View>
   );
@@ -358,9 +509,40 @@ export default function DiscoverScreen() {
 
 const styles = StyleSheet.create({
   searchWrap: {
+    paddingHorizontal: spacing.screen,
+    paddingTop: spacing.sm,
+    marginBottom: spacing.sm,
+    zIndex: 5,
+  },
+  searchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  searchField: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radii.md,
     paddingHorizontal: spacing.md,
-    paddingTop: spacing.s12,
-    marginBottom: spacing.md,
+    minHeight: 44,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: typography.body.fontSize,
+    paddingVertical: spacing.sm,
+  },
+  iconHit: {
+    minWidth: 32,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cancelHit: {
+    minHeight: 44,
+    justifyContent: 'center',
   },
   search: {
     borderWidth: StyleSheet.hairlineWidth,
@@ -371,41 +553,71 @@ const styles = StyleSheet.create({
   },
   chipScroll: {
     flexGrow: 0,
-    maxHeight: 48,
-    marginBottom: spacing.md,
+    maxHeight: 44,
+    marginBottom: spacing.xs,
   },
   chips: {
     alignItems: 'center',
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: spacing.screen,
     gap: spacing.sm,
   },
   chip: {
-    height: 32,
+    minHeight: 36,
     justifyContent: 'center',
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radii.md,
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: spacing.s12,
+  },
+  filterBackdrop: {
+    flex: 1,
+    justifyContent: 'flex-end',
   },
   filters: {
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: spacing.screen,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.lg,
+    borderTopLeftRadius: radii.md,
+    borderTopRightRadius: radii.md,
+    borderWidth: StyleSheet.hairlineWidth,
     gap: spacing.sm,
   },
   activeAuthor: {
     paddingHorizontal: spacing.md,
   },
-  suggest: {
-    marginHorizontal: spacing.md,
-    marginBottom: spacing.md,
-    maxHeight: 360,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radii.md,
+  overlay: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 4,
+    overflow: 'hidden',
   },
-  suggestContent: {
-    padding: spacing.md,
+  overlayScroll: {
+    flex: 1,
+  },
+  overlayContent: {
+    paddingHorizontal: spacing.screen,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.xxl,
     gap: spacing.lg,
   },
   suggestBlock: {
     gap: spacing.s12,
+  },
+  sectionHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  sectionRule: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: spacing.md,
+  },
+  showAll: {
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   suggestRow: {
     flexDirection: 'row',
@@ -430,13 +642,14 @@ const styles = StyleSheet.create({
     height: 36,
   },
   list: {
-    padding: spacing.md,
+    paddingHorizontal: spacing.screen,
+    paddingTop: spacing.sm,
     paddingBottom: spacing.xxl,
   },
   row: {
     justifyContent: 'flex-start',
     gap: spacing.sm,
-    marginBottom: spacing.sm,
+    marginBottom: spacing.xs,
   },
   cell: {
     gap: spacing.xs,

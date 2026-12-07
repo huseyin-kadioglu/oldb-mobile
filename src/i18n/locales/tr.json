@@ -23,7 +23,7 @@
     "signupSuccess": "Hesabın oluşturuldu. E-postandaki aktivasyon bağlantısını kontrol et."
   },
   "home": {
-    "greeting": "Merhaba{{name}}",
+    "greeting": "Merhaba{{name}}.",
     "currentlyReading": "Şu an okunan",
     "updateProgress": "İlerlemeyi güncelle",
     "noCurrentBook": "Şu an okuduğun bir kitap yok. Keşfet’ten bir kitap başlat.",
@@ -31,13 +31,14 @@
     "streakDays": "{{count}} gün",
     "yearlyGoal": "{{year}} hedefi",
     "goalProgress": "{{read}} / {{goal}} kitap",
+    "goalRatio": "{{read}} / {{goal}}",
     "checkIn": "Bugün okudum",
     "checkedIn": "Bugün işaretlendi",
     "pageOf": "{{current}} / {{total}} sayfa",
     "percent": "%{{value}}",
     "weekActivity": "Bu hafta",
     "noGoal": "Hedef yok",
-    "fromAuthor": "{{name}} — diğer eserler",
+    "fromAuthor": "En sevdiğin yazardan",
     "fromAuthorFallback": "En çok okuduğun yazar",
     "becauseYouRead": "Okuma geçmişine göre",
     "discussed": "Konuşulanlar",
@@ -56,6 +57,10 @@
     "author": "Yazar",
     "books": "Kitaplar",
     "authors": "Yazarlar",
+    "cancel": "Vazgeç",
+    "workCount": "{{count}} eser",
+    "resultCount": "{{count}} sonuç",
+    "showAll": "Tüm sonuçları göster",
     "editorChoice": "Editör seçimi",
     "ratingValue": "★ {{rating}}",
     "sort": {
@@ -81,6 +86,7 @@
   },
   "library": {
     "title": "Kütüphanem",
+    "back": "Raflar",
     "empty": "Bu rafta henüz kitap yok.",
     "shelfCount": "{{label}} · {{count}}",
     "chipCount": "{{label}} {{count}}",
@@ -111,6 +117,9 @@
     "updateProgress": "İlerleme",
     "status": "Okuma durumu",
     "yourRating": "Senin puanın",
+    "about": "Kitap hakkında",
+    "readMore": "Devamını oku",
+    "readLess": "Daha az göster",
     "communityRating": "Topluluk",
     "rate": "Puanla",
     "ratingCount": "{{count}} değerlendirme",
@@ -130,7 +139,10 @@
     "edit": "Düzenle",
     "delete": "Sil",
     "like": "Beğen",
-    "empty": "Henüz yorum yok."
+    "empty": "Bu kitap hakkında ilk yorumu sen yaz.",
+    "count": "Yorumlar ({{count}})",
+    "hideKeyboard": "Klavyeyi kapat",
+    "authorTitle": "Yazar yorumları"
   },
   "author": {
     "books": "Eserler",
@@ -142,6 +154,15 @@
     "libraryBar": "Kütüphanedeki",
     "collection": "{{count}} / {{total}} · %{{percent}}",
     "bioEmpty": "Biyografi yok.",
+    "about": "Biyografi",
+    "sort": {
+      "yearDesc": "Yeni",
+      "yearAsc": "Eski",
+      "titleAsc": "A–Z",
+      "titleDesc": "Z–A",
+      "ratingDesc": "Puan"
+    },
+    "nobel": "Nobel Edebiyat Ödülü · {{year}}",
     "years": "{{birth}}–{{death}}"
   },
   "progress": {
@@ -154,7 +175,12 @@
     "plus": "+",
     "decrease": "Bir sayfa azalt",
     "increase": "Bir sayfa artır",
-    "remaining": "{{count}} sayfa kaldı"
+    "remaining": "{{count}} sayfa kaldı",
+    "finishTitle": "Kitabı bitirdin mi?",
+    "finishBody": "{{title}} kitabını okudum olarak işaretlemek ister misin?",
+    "finishYes": "Evet, bitirdim",
+    "finishNo": "Henüz değil",
+    "rateLater": "Şimdi değil"
   },
   "profile": {
     "title": "Profil",
@@ -175,13 +201,20 @@
     "followers": "Takipçi",
     "following": "Takip",
     "follow": "Takip et",
+    "followingState": "Takip ediliyor",
     "unfollow": "Takipten çık",
     "favorites": "Favoriler",
+    "favoriteBooks": "Favori kitaplarım",
+    "overview": "Genel bakış",
+    "books": "Kitaplar",
+    "readingStats": "Okuma istatistikleri",
     "reading": "Şu an okunan",
     "history": "Okuma geçmişi",
     "activity": "Son aktiviteler",
+    "activityTab": "Aktivite",
     "seeAll": "Tümü",
     "reviews": "Yorumlar",
+    "reviewsEmpty": "Henüz yorum yok.",
     "genres": "Tür dağılımı",
     "showcases": "Vitrin",
     "addQuote": "Alıntı ekle",
@@ -197,6 +230,18 @@
     "community": "Topluluk"
   },
   "activity": {
+    "sentence": {
+      "READ": "{{actor}}{{title}} kitabını okudu",
+      "COMPLETED": "{{actor}}{{title}} kitabını okudu",
+      "READLIST": "{{actor}}{{title}} kitabını okuma listesine ekledi",
+      "LIBRARY": "{{actor}}{{title}} kitabını kütüphanesine ekledi",
+      "SHOPPING": "{{actor}}{{title}} kitabını alınacaklar listesine ekledi",
+      "DROPPED": "{{actor}}{{title}} kitabını bırakıldı olarak işaretledi",
+      "FAVOURITE": "{{actor}}{{title}} kitabını favorilerine ekledi",
+      "LIKE": "{{actor}}{{title}} kitabını beğendi",
+      "REVIEW": "{{actor}}{{title}} hakkında inceleme yazdı",
+      "DEFAULT": "{{actor}}{{title}} ile etkileşim kurdu"
+    },
     "READ": "Okundu",
     "COMPLETED": "Okundu",
     "READLIST": "Okuma listesi",
@@ -227,6 +272,15 @@
     "language": "Dil",
     "turkish": "Türkçe",
     "english": "İngilizce"
+  },
+  "year": {
+    "label": "Yayın yılı",
+    "count": "Bu yılda yayımlanan {{count}} kitap",
+    "nobel": "{{year}} Nobel Edebiyat Ödülü",
+    "nobelText": "{{name}}, {{year}} yılında Nobel Edebiyat Ödülü'nü kazandı.",
+    "authorFallback": "Yazar",
+    "books": "{{year}} yılında yayımlanan kitaplar",
+    "empty": "Bu yıl için kitap yok."
   },
   "common": {
     "loading": "Yükleniyor…",

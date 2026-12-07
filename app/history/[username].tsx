@@ -1,6 +1,6 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useLayoutEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
 import { getProfileSummary, getProfileSummaryByUsername } from '@/src/api/apiService';
@@ -33,9 +33,14 @@ export default function HistoryScreen() {
   const { t } = useTranslation();
   const colors = useThemeColors();
   const router = useRouter();
+  const navigation = useNavigation();
   const { user } = useAuth();
   const [groups, setGroups] = useState<{ key: string; items: ProfileActivity[] }[]>([]);
   const [loading, setLoading] = useState(true);
+
+  useLayoutEffect(() => {
+    navigation.setOptions({ title: t('profile.history') });
+  }, [navigation, t]);
 
   const load = useCallback(async () => {
     if (!name) return;
@@ -57,7 +62,6 @@ export default function HistoryScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      setLoading(true);
       load().catch(() => setLoading(false));
     }, [load])
   );
@@ -67,8 +71,7 @@ export default function HistoryScreen() {
       style={{ flex: 1, backgroundColor: colors.background }}
       contentContainerStyle={styles.pad}
     >
-      <AppText variant="screenTitle">{t('profile.history')}</AppText>
-      {loading ? (
+      {loading && groups.length === 0 ? (
         <LoadingBlock />
       ) : groups.length === 0 ? (
         <EmptyState message={t('library.empty')} />

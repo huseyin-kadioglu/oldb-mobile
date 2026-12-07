@@ -11,18 +11,21 @@ import {
   View,
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { createUserActivity } from '@/src/api/apiService';
 import { extractApiErrorMessage } from '@/src/api/client';
 import { AppText, BookCover, PrimaryButton } from '@/src/components/ui';
 import { BookActivityStatus } from '@/src/domain/statuses';
 import { readingBookId, type ContinueReadingBook } from '@/src/domain/types';
+import { useReduceMotion } from '@/src/hooks/useReduceMotion';
 import { useThemeColors } from '@/src/hooks/useThemeColors';
 import { radii, spacing, typography } from '@/src/theme';
 
 type Props = {
   visible: boolean;
   book: ContinueReadingBook | null;
+  completed?: boolean;
   onClose: () => void;
   onSaved: () => void;
 };
@@ -45,11 +48,12 @@ function PageSlider({
 }) {
   const colors = useThemeColors();
   const width = useRef(1);
+  const originX = useRef(0);
   const changeRef = useRef(onChange);
   changeRef.current = onChange;
 
-  const setFromX = (x: number) => {
-    const ratio = Math.min(1, Math.max(0, x / width.current));
+  const setFromPageX = (pageX: number) => {
+    const ratio = Math.min(1, Math.max(0, (pageX - originX.current) / width.current));
     changeRef.current(Math.round(ratio * max));
   };
 
@@ -57,8 +61,9 @@ function PageSlider({
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
-      onPanResponderGrant: (event) => setFromX(event.nativeEvent.locationX),
-      onPanResponderMove: (event) => setFromX(event.nativeEvent.locationX),
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: (event) => setFromPageX(event.nativeEvent.pageX),
+      onPanResponderMove: (event) => setFromPageX(event.nativeEvent.pageX),
     })
   ).current;
 
@@ -69,6 +74,13 @@ function PageSlider({
       style={styles.sliderHit}
       onLayout={(event) => {
         width.current = Math.max(1, event.nativeEvent.layout.width);
+        const node = event.target as unknown as {
+          measureInWindow?: (cb: (x: number, y: number, w: number, h: number) => void) => void;
+        };
+        node.measureInWindow?.((x, _y, measured) => {
+          originX.current = x;
+          if (measured > 0) width.current = measured;
+        });
       }}
       {...pan.panHandlers}
     >
@@ -79,27 +91,40 @@ function PageSlider({
             { width: `${ratio * 100}%`, backgroundColor: colors.progress },
           ]}
         />
+        <View
+          style={[
+            styles.sliderThumb,
+            {
+              backgroundColor: colors.progress,
+              left: `${ratio * 100}%`,
+            },
+          ]}
+        />
       </View>
     </View>
   );
 }
 
-export function ProgressModal({ visible, book, onClose, onSaved }: Props) {
+export function ProgressModal({ visible, book, completed, onClose, onSaved }: Props) {
   const { t } = useTranslation();
   const colors = useThemeColors();
+  const insets = useSafeAreaInsets();
+  const reduceMotion = useReduceMotion();
   const [page, setPage] = useState(0);
-  const [typing, setTyping] = useState(false);
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [ratingOpen, setRatingOpen] = useState(false);
 
   useEffect(() => {
     if (visible && book) {
       const next = clampPage(book.currentPage ?? 0, book.pageCount);
       setPage(next);
       setDraft(String(next));
-      setTyping(false);
       setError(null);
+      setConfirming(false);
+      setRatingOpen(false);
     }
   }, [visible, book]);
 
@@ -109,40 +134,31 @@ export function ProgressModal({ visible, book, onClose, onSaved }: Props) {
   const hasTotal = pageCount != null && pageCount > 0;
   const percent = hasTotal ? Math.round((page / pageCount) * 100) : 0;
   const remaining = hasTotal ? Math.max(0, pageCount - page) : 0;
+  const atEnd = hasTotal && page >= pageCount;
 
-  const commitDraft = () => {
-    const parsed = Number(draft);
-    if (!Number.isFinite(parsed)) {
-      setDraft(String(page));
-      setTyping(false);
-      return;
-    }
-    const next = clampPage(parsed, pageCount);
-    setPage(next);
-    setDraft(String(next));
-    setTyping(false);
-    Keyboard.dismiss();
+  const applyPage = (next: number) => {
+    const clamped = clampPage(next, pageCount);
+    setPage(clamped);
+    setDraft(String(clamped));
+    if (!(hasTotal && clamped >= pageCount)) setConfirming(false);
   };
 
-  const step = (delta: number) => {
-    Keyboard.dismiss();
-    setTyping(false);
-    setPage((current) => {
-      const next = clampPage(current + delta, pageCount);
-      setDraft(String(next));
-      return next;
-    });
-  };
-
-  const save = async () => {
-    const parsed = typing ? Number(draft) : page;
-    if (!Number.isFinite(parsed) || parsed < 0) {
-      setError(t('progress.invalidPage'));
+  const onDraft = (text: string) => {
+    const digits = text.replace(/[^0-9]/g, '');
+    if (!digits) {
+      setDraft('');
+      setPage(0);
+      setConfirming(false);
       return;
     }
-    const current = clampPage(parsed, pageCount);
-    const shouldFinish = hasTotal && current >= pageCount;
+    const clamped = clampPage(Number(digits), pageCount);
+    setPage(clamped);
+    setDraft(hasTotal && Number(digits) > pageCount ? String(clamped) : digits);
+    if (!(hasTotal && clamped >= pageCount)) setConfirming(false);
+  };
 
+  const persist = async (markRead: boolean, rating?: number) => {
+    const current = clampPage(draft === '' ? page : Number(draft), pageCount);
     setSaving(true);
     setError(null);
     Keyboard.dismiss();
@@ -154,13 +170,20 @@ export function ProgressModal({ visible, book, onClose, onSaved }: Props) {
       }
       await createUserActivity({
         bookId,
-        status: shouldFinish ? BookActivityStatus.READ : BookActivityStatus.READLIST,
-        currentPage: shouldFinish ? pageCount ?? current : current,
-        ...(shouldFinish
+        authorId: book.authorId,
+        status: markRead ? BookActivityStatus.READ : BookActivityStatus.READLIST,
+        currentPage: current,
+        ...(markRead && !completed
           ? { readDate: new Date().toISOString().slice(0, 10) }
           : {}),
+        ...(rating != null ? { rating } : {}),
       });
       onSaved();
+      if (markRead && !completed && rating == null) {
+        setConfirming(false);
+        setRatingOpen(true);
+        return;
+      }
       onClose();
     } catch (e) {
       setError(extractApiErrorMessage(e, t('common.error')));
@@ -169,8 +192,25 @@ export function ProgressModal({ visible, book, onClose, onSaved }: Props) {
     }
   };
 
+  const save = () => {
+    if (draft !== '' && !Number.isFinite(Number(draft))) {
+      setError(t('progress.invalidPage'));
+      return;
+    }
+    if (atEnd && !completed && !ratingOpen) {
+      setConfirming(true);
+      return;
+    }
+    persist(!!completed);
+  };
+
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType={reduceMotion ? 'none' : 'fade'}
+      onRequestClose={onClose}
+    >
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.overlay}
@@ -185,9 +225,15 @@ export function ProgressModal({ visible, book, onClose, onSaved }: Props) {
         <View
           style={[
             styles.sheet,
-            { backgroundColor: colors.surfaceElevated, borderColor: colors.border },
+            {
+              backgroundColor: colors.surfaceElevated,
+              borderColor: colors.border,
+              paddingBottom: Math.max(insets.bottom, spacing.md),
+            },
           ]}
         >
+          <View style={[styles.handle, { backgroundColor: colors.border }]} />
+          <AppText variant="sectionTitle">{t('progress.title')}</AppText>
           <View style={styles.identity}>
             <BookCover uri={book.coverUrl} width={40} height={60} />
             <View style={styles.identityText}>
@@ -200,70 +246,94 @@ export function ProgressModal({ visible, book, onClose, onSaved }: Props) {
             </View>
           </View>
 
-          <View style={styles.stepper}>
-            <Pressable
-              onPress={() => step(-1)}
-              style={[styles.step, { borderColor: colors.border }]}
-              accessibilityLabel={t('progress.decrease')}
-            >
-              <AppText>{t('progress.minus')}</AppText>
-            </Pressable>
-            {typing ? (
-              <TextInput
-                value={draft}
-                onChangeText={setDraft}
-                keyboardType="number-pad"
-                autoFocus
-                onBlur={commitDraft}
-                onSubmitEditing={commitDraft}
-                style={[styles.pageInput, { color: colors.text, borderColor: colors.border }]}
-              />
-            ) : (
-              <Pressable
-                onPress={() => {
-                  setDraft(String(page));
-                  setTyping(true);
-                }}
-                style={styles.pageHit}
-              >
-                <AppText variant="sectionTitle">{page}</AppText>
+          {ratingOpen ? (
+            <View style={styles.block}>
+              <AppText color={colors.textSecondary}>{t('book.yourRating')}</AppText>
+              <View style={styles.stars}>
+                {[1, 2, 3, 4, 5].map((value) => (
+                  <Pressable
+                    key={value}
+                    style={styles.starHit}
+                    onPress={() => persist(true, value)}
+                  >
+                    <AppText style={styles.star} color={colors.textMuted}>★</AppText>
+                  </Pressable>
+                ))}
+              </View>
+              <Pressable onPress={onClose} style={styles.textHit}>
+                <AppText color={colors.primary}>{t('progress.rateLater')}</AppText>
               </Pressable>
-            )}
-            <Pressable
-              onPress={() => step(1)}
-              style={[styles.step, { borderColor: colors.border }]}
-              accessibilityLabel={t('progress.increase')}
-            >
-              <AppText>{t('progress.plus')}</AppText>
-            </Pressable>
-          </View>
-
-          {hasTotal ? (
-            <>
-              <PageSlider
-                value={page}
-                max={pageCount}
-                onChange={(next) => {
-                  const clamped = clampPage(next, pageCount);
-                  setPage(clamped);
-                  setDraft(String(clamped));
-                  setTyping(false);
-                }}
-              />
-              <AppText variant="caption" color={colors.textSecondary}>
-                {t('progress.remaining', { count: remaining })}
-                {' · '}
-                {t('home.percent', { value: percent })}
+            </View>
+          ) : confirming ? (
+            <View style={styles.block}>
+              <AppText variant="sectionTitle">{t('progress.finishTitle')}</AppText>
+              <AppText color={colors.textSecondary}>
+                {t('progress.finishBody', { title: book.title ?? '' })}
               </AppText>
-            </>
-          ) : null}
+              <PrimaryButton
+                label={t('progress.finishYes')}
+                onPress={() => persist(true)}
+                loading={saving}
+              />
+              <Pressable onPress={() => persist(false)} style={styles.textHit} disabled={saving}>
+                <AppText color={colors.textSecondary}>{t('progress.finishNo')}</AppText>
+              </Pressable>
+            </View>
+          ) : (
+            <>
+              <View style={styles.stepper}>
+                <Pressable
+                  onPress={() => applyPage(page - 1)}
+                  style={[styles.step, { borderColor: colors.border }]}
+                  accessibilityLabel={t('progress.decrease')}
+                >
+                  <AppText>{t('progress.minus')}</AppText>
+                </Pressable>
+                <View style={styles.pageField}>
+                  <TextInput
+                    value={draft}
+                    onChangeText={onDraft}
+                    keyboardType="number-pad"
+                    selectTextOnFocus
+                    style={[styles.pageInput, { color: colors.text, borderColor: colors.border }]}
+                  />
+                  {hasTotal ? (
+                    <AppText variant="caption" color={colors.textSecondary}>
+                      / {pageCount}
+                    </AppText>
+                  ) : null}
+                </View>
+                <Pressable
+                  onPress={() => applyPage(page + 1)}
+                  style={[styles.step, { borderColor: colors.border }]}
+                  accessibilityLabel={t('progress.increase')}
+                >
+                  <AppText>{t('progress.plus')}</AppText>
+                </Pressable>
+              </View>
 
-          {error ? (
-            <AppText variant="bodySmall" color={colors.danger}>
-              {error}
-            </AppText>
+              {hasTotal ? (
+                <>
+                  <PageSlider value={page} max={pageCount} onChange={applyPage} />
+                  <AppText variant="caption" color={colors.textSecondary}>
+                    {t('progress.remaining', { count: remaining })}
+                    {' · '}
+                    {t('home.percent', { value: percent })}
+                  </AppText>
+                </>
+              ) : null}
+
+              {error ? (
+                <AppText variant="bodySmall" color={colors.danger}>
+                  {error}
+                </AppText>
+              ) : null}
+              <PrimaryButton label={t('progress.save')} onPress={save} loading={saving} />
+            </>
+          )}
+          {ratingOpen && error ? (
+            <AppText variant="bodySmall" color={colors.danger}>{error}</AppText>
           ) : null}
-          <PrimaryButton label={t('progress.save')} onPress={save} loading={saving} />
         </View>
       </KeyboardAvoidingView>
     </Modal>
@@ -276,14 +346,21 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   backdrop: {
-    flex: 1,
+    ...StyleSheet.absoluteFill,
   },
   sheet: {
     borderTopLeftRadius: radii.lg,
     borderTopRightRadius: radii.lg,
     borderWidth: StyleSheet.hairlineWidth,
-    padding: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.sm,
     gap: spacing.s12,
+  },
+  handle: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    alignSelf: 'center',
   },
   identity: {
     flexDirection: 'row',
@@ -292,7 +369,10 @@ const styles = StyleSheet.create({
   },
   identityText: {
     flex: 1,
-    gap: spacing.xs,
+    gap: 2,
+  },
+  block: {
+    gap: spacing.sm,
   },
   stepper: {
     flexDirection: 'row',
@@ -303,36 +383,63 @@ const styles = StyleSheet.create({
   step: {
     width: 44,
     height: 44,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radii.md,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  pageHit: {
-    minWidth: 72,
-    minHeight: 44,
+  pageField: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: spacing.sm,
   },
   pageInput: {
     minWidth: 72,
     minHeight: 44,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radii.md,
     textAlign: 'center',
     fontSize: typography.sectionTitle.fontSize,
     fontFamily: typography.sectionTitle.fontFamily,
+    paddingHorizontal: spacing.sm,
   },
   sliderHit: {
-    height: 32,
+    height: 44,
     justifyContent: 'center',
   },
   sliderTrack: {
     height: 4,
     borderRadius: 999,
-    overflow: 'hidden',
+    justifyContent: 'center',
+    position: 'relative',
   },
   sliderFill: {
     height: '100%',
+    borderRadius: 999,
+  },
+  sliderThumb: {
+    position: 'absolute',
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    marginLeft: -9,
+  },
+  stars: {
+    flexDirection: 'row',
+  },
+  starHit: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  star: {
+    fontSize: 28,
+    lineHeight: 32,
+  },
+  textHit: {
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

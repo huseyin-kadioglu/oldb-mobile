@@ -23,7 +23,7 @@
     "signupSuccess": "Account created. Check your email for the activation link."
   },
   "home": {
-    "greeting": "Hello{{name}}",
+    "greeting": "Hello{{name}}.",
     "currentlyReading": "Currently reading",
     "updateProgress": "Update progress",
     "noCurrentBook": "No book in progress. Start one from Discover.",
@@ -31,13 +31,14 @@
     "streakDays": "{{count}} days",
     "yearlyGoal": "{{year}} goal",
     "goalProgress": "{{read}} / {{goal}} books",
+    "goalRatio": "{{read}} / {{goal}}",
     "checkIn": "I read today",
     "checkedIn": "Checked in today",
     "pageOf": "{{current}} / {{total}} pages",
     "percent": "{{value}}%",
     "weekActivity": "This week",
     "noGoal": "No goal",
-    "fromAuthor": "More by {{name}}",
+    "fromAuthor": "From a favorite author",
     "fromAuthorFallback": "From your most-read author",
     "becauseYouRead": "Because you read",
     "discussed": "Talked about",
@@ -56,6 +57,10 @@
     "author": "Author",
     "books": "Books",
     "authors": "Authors",
+    "cancel": "Cancel",
+    "workCount": "{{count}} works",
+    "resultCount": "{{count}} results",
+    "showAll": "Show all results",
     "editorChoice": "Editor's choice",
     "ratingValue": "★ {{rating}}",
     "sort": {
@@ -81,6 +86,7 @@
   },
   "library": {
     "title": "My library",
+    "back": "Shelves",
     "empty": "No books on this shelf yet.",
     "shelfCount": "{{label}} · {{count}}",
     "chipCount": "{{label}} {{count}}",
@@ -111,6 +117,9 @@
     "updateProgress": "Progress",
     "status": "Reading status",
     "yourRating": "Your rating",
+    "about": "About this book",
+    "readMore": "Read more",
+    "readLess": "Show less",
     "communityRating": "Community",
     "rate": "Rate",
     "ratingCount": "{{count}} ratings",
@@ -130,7 +139,10 @@
     "edit": "Edit",
     "delete": "Delete",
     "like": "Like",
-    "empty": "No comments yet."
+    "empty": "Be the first to write about this book.",
+    "count": "Reviews ({{count}})",
+    "hideKeyboard": "Hide keyboard",
+    "authorTitle": "Author comments"
   },
   "author": {
     "books": "Works",
@@ -142,6 +154,15 @@
     "libraryBar": "In library",
     "collection": "{{count}} / {{total}} · {{percent}}%",
     "bioEmpty": "No biography.",
+    "about": "Biography",
+    "sort": {
+      "yearDesc": "Newest",
+      "yearAsc": "Oldest",
+      "titleAsc": "A–Z",
+      "titleDesc": "Z–A",
+      "ratingDesc": "Rating"
+    },
+    "nobel": "Nobel Prize in Literature · {{year}}",
     "years": "{{birth}}–{{death}}"
   },
   "progress": {
@@ -154,7 +175,12 @@
     "plus": "+",
     "decrease": "Previous page",
     "increase": "Next page",
-    "remaining": "{{count}} pages left"
+    "remaining": "{{count}} pages left",
+    "finishTitle": "Did you finish this book?",
+    "finishBody": "Mark {{title}} as read?",
+    "finishYes": "Yes, I finished it",
+    "finishNo": "Not yet",
+    "rateLater": "Not now"
   },
   "profile": {
     "title": "Profile",
@@ -175,13 +201,20 @@
     "followers": "Followers",
     "following": "Following",
     "follow": "Follow",
+    "followingState": "Following",
     "unfollow": "Unfollow",
     "favorites": "Favorites",
+    "favoriteBooks": "My favorite books",
+    "overview": "Overview",
+    "books": "Books",
+    "readingStats": "Reading statistics",
     "reading": "Currently reading",
     "history": "Reading history",
     "activity": "Recent activity",
+    "activityTab": "Activity",
     "seeAll": "All",
     "reviews": "Reviews",
+    "reviewsEmpty": "No reviews yet.",
     "genres": "Genres",
     "showcases": "Showcase",
     "addQuote": "Add quote",
@@ -197,6 +230,18 @@
     "community": "Community"
   },
   "activity": {
+    "sentence": {
+      "READ": "{{actor}}read {{title}}",
+      "COMPLETED": "{{actor}}read {{title}}",
+      "READLIST": "{{actor}}added {{title}} to their reading list",
+      "LIBRARY": "{{actor}}added {{title}} to their library",
+      "SHOPPING": "{{actor}}added {{title}} to their shopping list",
+      "DROPPED": "{{actor}}marked {{title}} as dropped",
+      "FAVOURITE": "{{actor}}added {{title}} to their favorites",
+      "LIKE": "{{actor}}liked {{title}}",
+      "REVIEW": "{{actor}}reviewed {{title}}",
+      "DEFAULT": "{{actor}}interacted with {{title}}"
+    },
     "READ": "Read",
     "COMPLETED": "Read",
     "READLIST": "Reading list",
@@ -227,6 +272,15 @@
     "language": "Language",
     "turkish": "Turkish",
     "english": "English"
+  },
+  "year": {
+    "label": "Publication year",
+    "count": "{{count}} books published this year",
+    "nobel": "{{year}} Nobel Prize in Literature",
+    "nobelText": "{{name}} won the Nobel Prize in Literature in {{year}}.",
+    "authorFallback": "The author",
+    "books": "Books published in {{year}}",
+    "empty": "No books for this year."
   },
   "common": {
     "loading": "Loading…",

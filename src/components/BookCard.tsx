@@ -20,12 +20,14 @@ export function BookCard({
   book,
   width,
   hideAuthor,
+  hideRating,
   showProgress,
   preferUserRating,
 }: {
   book: BookDto;
   width: number;
   hideAuthor?: boolean;
+  hideRating?: boolean;
   showProgress?: boolean;
   preferUserRating?: boolean;
 }) {
@@ -42,25 +44,27 @@ export function BookCard({
 
   return (
     <Pressable
-      style={[styles.cell, { width }]}
+      accessibilityRole="button"
+      accessibilityLabel={book.title}
       onPress={() => router.push(`/book/${book.id}`)}
+      style={({ pressed }) => [styles.cell, { width, opacity: pressed ? 0.72 : 1 }]}
     >
       <BookCover uri={book.coverUrl} width={width} height={height} />
       {showProgress && pages > 0 ? <ProgressBar value={progress} compact /> : null}
-      <AppText variant="caption" numberOfLines={2}>
+      <AppText variant="caption" numberOfLines={2} style={styles.title}>
         {book.title}
       </AppText>
       {!hideAuthor && book.authorName ? (
-        <AppText variant="caption" color={colors.textSecondary} numberOfLines={1}>
+        <AppText variant="caption" color={colors.textSecondary} numberOfLines={1} style={styles.author}>
           {book.authorName}
         </AppText>
       ) : null}
-      {preferUserRating && userRating > 0 ? (
+      {!hideRating && preferUserRating && userRating > 0 ? (
         <AppText variant="caption" color={colors.accent}>
           {t('discover.ratingValue', { rating: formatRating(userRating) })}
         </AppText>
       ) : null}
-      {!preferUserRating && rated ? (
+      {!hideRating && !preferUserRating && rated ? (
         <AppText variant="caption" color={colors.accent}>
           {t('discover.ratingValue', { rating: formatRating(rating) })}
         </AppText>
@@ -71,6 +75,14 @@ export function BookCard({
 
 const styles = StyleSheet.create({
   cell: {
-    gap: spacing.xs,
+    gap: 2,
+  },
+  title: {
+    minHeight: 30,
+    lineHeight: 15,
+  },
+  author: {
+    minHeight: 15,
+    lineHeight: 15,
   },
 });

@@ -40,6 +40,7 @@ import {
 } from '@/src/domain/types';
 import { useThemeColors } from '@/src/hooks/useThemeColors';
 import i18n from '@/src/i18n';
+import { mondayWeek, toIso, weekdayLetters } from '@/src/domain/week';
 import { radii, spacing } from '@/src/theme';
 
 function localeTag(): string {
@@ -48,36 +49,6 @@ function localeTag(): string {
 
 function formatCount(value: number): string {
   return new Intl.NumberFormat(localeTag()).format(value);
-}
-
-function toIso(date: Date): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-function parseIso(iso: string): Date {
-  const [y, m, d] = iso.split('-').map(Number);
-  return new Date(y, (m || 1) - 1, d || 1);
-}
-
-function eachIso(from: string, to: string): string[] {
-  const start = parseIso(from);
-  const end = parseIso(to);
-  const days: string[] = [];
-  for (let cursor = new Date(start); cursor <= end && days.length < 7; ) {
-    days.push(toIso(cursor));
-    cursor.setDate(cursor.getDate() + 1);
-  }
-  return days;
-}
-
-function fallbackWeek(): string[] {
-  const today = new Date();
-  const start = new Date(today);
-  start.setDate(today.getDate() - 6);
-  return eachIso(toIso(start), toIso(today));
 }
 
 export default function HomeScreen() {
@@ -149,10 +120,8 @@ export default function HomeScreen() {
   const greeting = t('home.greeting', {
     name: greetingName ? `, ${greetingName}` : '',
   });
-  const weekDays =
-    history?.from && history?.to
-      ? eachIso(history.from, history.to)
-      : fallbackWeek();
+  const weekDays = mondayWeek();
+  const letters = weekdayLetters(i18n.language);
   const checkedDates = new Set(history?.dates ?? []);
 
   const toggleCheckIn = async () => {
@@ -221,7 +190,7 @@ export default function HomeScreen() {
           <AppText variant="caption" color={colors.textSecondary}>
             {t('home.streak')}
           </AppText>
-          <AppText variant="sectionTitle">
+          <AppText variant="bookTitle">
             {t('home.streakDays', { count: formatCount(streak) })}
           </AppText>
         </View>
@@ -237,8 +206,8 @@ export default function HomeScreen() {
           </AppText>
           {goal > 0 ? (
             <>
-              <AppText variant="sectionTitle">
-                {t('home.goalProgress', {
+              <AppText variant="bookTitle">
+                {t('home.goalRatio', {
                   read: formatCount(readThisYear),
                   goal: formatCount(goal),
                 })}
@@ -246,7 +215,7 @@ export default function HomeScreen() {
               <ProgressBar value={goalPercent} />
             </>
           ) : (
-            <AppText variant="sectionTitle">{t('home.noGoal')}</AppText>
+            <AppText variant="bookTitle">{t('home.noGoal')}</AppText>
           )}
         </View>
       </View>
@@ -268,15 +237,12 @@ export default function HomeScreen() {
           </Pressable>
         </View>
         <View style={styles.weekRow}>
-          {weekDays.map((iso) => {
+          {weekDays.map((iso, index) => {
             const active = checkedDates.has(iso) || (checkedIn && iso === toIso(new Date()));
-            const label = new Intl.DateTimeFormat(localeTag(), {
-              weekday: 'narrow',
-            }).format(parseIso(iso));
             return (
               <View key={iso} style={styles.weekDay}>
                 <AppText variant="caption" color={colors.textMuted}>
-                  {label}
+                  {letters[index]}
                 </AppText>
                 <View
                   style={[
@@ -311,11 +277,8 @@ export default function HomeScreen() {
 
       <BookRail title={t('home.editorPicks')} books={feed?.stoaPicks} />
       <BookRail
-        title={
-          feed?.mostReadAuthorName
-            ? t('home.fromAuthor', { name: feed.mostReadAuthorName })
-            : t('home.fromAuthorFallback')
-        }
+        title={t('home.fromAuthor')}
+        subtitle={feed?.mostReadAuthorName || undefined}
         books={feed?.fromMostReadAuthor}
       />
       <BookRail
@@ -376,9 +339,11 @@ function ReviewRail({ reviews }: { reviews?: CommunityReview[] | null }) {
 
 function BookRail({
   title,
+  subtitle,
   books,
 }: {
   title: string;
+  subtitle?: string;
   books?: CommunityBook[] | null;
 }) {
   const colors = useThemeColors();
@@ -389,6 +354,11 @@ function BookRail({
   return (
     <View style={styles.rail}>
       <AppText variant="sectionTitle">{title}</AppText>
+      {subtitle ? (
+        <AppText variant="caption" color={colors.textSecondary}>
+          {subtitle}
+        </AppText>
+      ) : null}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -413,7 +383,8 @@ function BookRail({
 
 const styles = StyleSheet.create({
   padded: {
-    padding: spacing.lg,
+    paddingHorizontal: spacing.screen,
+    paddingTop: spacing.s12,
     gap: spacing.lg,
     paddingBottom: spacing.xxl,
   },
@@ -427,8 +398,8 @@ const styles = StyleSheet.create({
   panel: {
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radii.lg,
-    padding: spacing.md,
-    gap: spacing.sm,
+    padding: spacing.s12,
+    gap: spacing.xs,
   },
   weekHeader: {
     flexDirection: 'row',
@@ -445,9 +416,9 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   dot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
   },
   rail: {
     gap: spacing.sm,

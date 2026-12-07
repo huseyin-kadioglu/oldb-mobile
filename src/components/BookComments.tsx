@@ -1,13 +1,8 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Keyboard,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
-  Switch,
   TextInput,
   View,
 } from 'react-native';
@@ -26,16 +21,42 @@ import type { BookComment } from '@/src/domain/types';
 import { useThemeColors } from '@/src/hooks/useThemeColors';
 import { radii, spacing, typography } from '@/src/theme';
 
+export function revealScroller(
+  scroller: {
+    measureInWindow?: (callback: (x: number, y: number, width: number, height: number) => void) => void;
+    scrollTo?: (options: { y: number; animated?: boolean }) => void;
+    scrollToOffset?: (options: { offset: number; animated?: boolean }) => void;
+  } | null,
+  pageY: number,
+  currentOffset: number,
+  animated: boolean,
+) {
+  scroller?.measureInWindow?.((_x, top) => {
+    const next = Math.max(0, currentOffset + pageY - top - 8);
+    if (typeof scroller.scrollTo === 'function') {
+      scroller.scrollTo({ y: next, animated });
+      return;
+    }
+    scroller.scrollToOffset?.({ offset: next, animated });
+  });
+}
+
 export function BookComments({
-  bookId,
+  targetType = 'BOOK',
+  targetId,
   viewerUsername,
   enabled,
   onViewerRating,
+  onComposerFocus,
+  title,
 }: {
-  bookId: number;
+  targetType?: 'BOOK' | 'AUTHOR';
+  targetId: number;
   viewerUsername?: string;
   enabled: boolean;
   onViewerRating?: (rating: number) => void;
+  onComposerFocus?: (pageY: number) => void;
+  title?: string;
 }) {
   const { t } = useTranslation();
   const colors = useThemeColors();
@@ -44,24 +65,52 @@ export function BookComments({
   const [body, setBody] = useState('');
   const [spoiler, setSpoiler] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [composer, setComposer] = useState(false);
   const [revealed, setRevealed] = useState<Record<number, boolean>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [composerOpen, setComposerOpen] = useState(false);
+  const inputRef = useRef<{ focus: () => void } | null>(null);
+  const anchorRef = useRef<{
+    measureInWindow: (callback: (x: number, y: number, width: number, height: number) => void) => void;
+  } | null>(null);
+
+  const reveal = useCallback(() => {
+    anchorRef.current?.measureInWindow((_x, pageY) => {
+      if (Number.isFinite(pageY)) onComposerFocus?.(pageY);
+    });
+  }, [onComposerFocus]);
+
+  useEffect(() => {
+    if (!composerOpen && !editing) return;
+    const sub = Keyboard.addListener('keyboardDidShow', () => {
+      requestAnimationFrame(reveal);
+    });
+    return () => sub.remove();
+  }, [composerOpen, editing, reveal]);
+
+  const openComposer = () => {
+    setComposerOpen(true);
+    setTimeout(() => {
+      inputRef.current?.focus();
+      reveal();
+    }, 50);
+  };
 
   const load = useCallback(async () => {
     try {
-      const list = await getComments('BOOK', bookId);
+      const list = await getComments(targetType, targetId);
       const next = Array.isArray(list) ? list : [];
       setComments(next);
       const mine = next.find(
         (comment) => viewerUsername && comment.username === viewerUsername
       );
-      if ((mine?.rating ?? 0) > 0) onViewerRating?.(Number(mine?.rating));
+      if (targetType === 'BOOK' && (mine?.rating ?? 0) > 0) {
+        onViewerRating?.(Number(mine?.rating));
+      }
     } catch (e) {
       setError(extractApiErrorMessage(e, t('common.error')));
     }
-  }, [bookId, onViewerRating, t, viewerUsername]);
+  }, [onViewerRating, t, targetId, targetType, viewerUsername]);
 
   useFocusEffect(
     useCallback(() => {
@@ -69,15 +118,16 @@ export function BookComments({
     }, [load])
   );
 
-  const mine = comments.find(
-    (comment) => viewerUsername && comment.username === viewerUsername
-  );
-
-  const openComposer = (comment?: BookComment) => {
-    setBody(comment?.body ?? '');
-    setSpoiler(!!comment?.spoiler);
-    setEditing(!!comment);
-    setComposer(true);
+  const beginEdit = (comment: BookComment) => {
+    setBody(comment.body ?? '');
+    setSpoiler(!!comment.spoiler);
+    setEditing(true);
+    setComposerOpen(true);
+    setError(null);
+    setTimeout(() => {
+      inputRef.current?.focus();
+      reveal();
+    }, 50);
   };
 
   const submit = async () => {
@@ -87,15 +137,14 @@ export function BookComments({
     Keyboard.dismiss();
     try {
       await saveComment({
-        targetType: 'BOOK',
-        targetId: bookId,
+        targetType,
+        targetId,
         body: body.trim(),
         spoiler,
       });
       setEditing(false);
       setBody('');
       setSpoiler(false);
-      setComposer(false);
       await load();
     } catch (e) {
       setError(extractApiErrorMessage(e, t('common.error')));
@@ -104,16 +153,92 @@ export function BookComments({
     }
   };
 
+  const canSend = enabled && body.trim().length >= 2 && !busy;
+
   return (
     <View style={styles.block}>
-      <AppText variant="sectionTitle">{t('comment.title')}</AppText>
+      <View style={styles.head}>
+        <AppText variant="sectionTitle">
+          {title
+            ? `${title} (${comments.length})`
+            : t('comment.count', { count: comments.length })}
+        </AppText>
+        {enabled ? (
+          <Pressable onPress={openComposer} hitSlop={8} style={styles.writeHit}>
+            <AppText color={colors.primary}>{t('comment.write')}</AppText>
+          </Pressable>
+        ) : null}
+      </View>
       {error ? <AppText color={colors.danger}>{error}</AppText> : null}
-      {enabled ? (
-        <Pressable onPress={() => openComposer(mine)}>
-          <AppText variant="caption" color={colors.primary}>
-            {mine ? t('comment.edit') : t('comment.write')}
-          </AppText>
-        </Pressable>
+      {enabled && (composerOpen || editing) ? (
+        <View
+          ref={(node) => {
+            anchorRef.current = node as typeof anchorRef.current;
+          }}
+          style={[
+            styles.composer,
+            { borderColor: colors.border, backgroundColor: colors.surface },
+          ]}
+        >
+          <TextInput
+            ref={(node) => {
+              inputRef.current = node as { focus: () => void } | null;
+            }}
+            value={body}
+            onChangeText={setBody}
+            placeholder={editing ? t('comment.editPlaceholder') : t('comment.placeholder')}
+            placeholderTextColor={colors.textMuted}
+            multiline
+            scrollEnabled
+            onFocus={reveal}
+            style={[
+              styles.input,
+              { color: colors.text, backgroundColor: colors.background, borderColor: colors.border },
+            ]}
+          />
+          <Pressable style={styles.checkRow} onPress={() => setSpoiler((value) => !value)}>
+            <View
+              style={[
+                styles.checkbox,
+                {
+                  borderColor: spoiler ? colors.primary : colors.border,
+                  backgroundColor: spoiler ? colors.primary : colors.surface,
+                },
+              ]}
+            >
+              {spoiler ? <AppText style={styles.checkMark} color={colors.primaryContrast}>✓</AppText> : null}
+            </View>
+            <AppText>{t('comment.spoiler')}</AppText>
+          </Pressable>
+          <View style={styles.composerActions}>
+            {editing ? (
+              <Pressable
+                onPress={() => {
+                  setEditing(false);
+                  setBody('');
+                  setSpoiler(false);
+                }}
+                style={styles.textAction}
+              >
+                <AppText variant="caption" color={colors.textSecondary}>
+                  {t('common.cancel')}
+                </AppText>
+              </Pressable>
+            ) : null}
+            <Pressable
+              onPress={submit}
+              disabled={!canSend}
+              style={[
+                styles.send,
+                { backgroundColor: colors.primary, opacity: canSend ? 1 : 0.4 },
+              ]}
+            >
+              <AppText color={colors.primaryContrast}>
+                {editing ? t('comment.update') : t('comment.save')}
+              </AppText>
+            </Pressable>
+          </View>
+        </View>
       ) : null}
       {comments.length === 0 ? (
         <AppText variant="caption" color={colors.textMuted}>
@@ -123,9 +248,17 @@ export function BookComments({
         comments.map((comment) => {
           const own = viewerUsername != null && comment.username === viewerUsername;
           const hidden = comment.spoiler && !revealed[comment.id] && !own;
+          const label = comment.profileName || comment.username || '?';
           return (
-            <View key={comment.id} style={styles.block}>
+            <View
+              key={comment.id}
+              style={[
+                styles.comment,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
               <Pressable
+                style={styles.commentHead}
                 onPress={() =>
                   comment.username &&
                   router.push({
@@ -134,145 +267,99 @@ export function BookComments({
                   })
                 }
               >
-                <AppText variant="caption" color={colors.textSecondary}>
-                  {comment.profileName || comment.username}
-                  {(comment.rating ?? 0) > 0
-                    ? ` · ${t('discover.ratingValue', { rating: comment.rating })}`
-                    : ''}
-                </AppText>
+                <View style={[styles.avatar, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}>
+                  <AppText variant="caption">{label.slice(0, 1).toUpperCase()}</AppText>
+                </View>
+                <View style={styles.commentMeta}>
+                  <AppText numberOfLines={1}>{label}</AppText>
+                  {(comment.rating ?? 0) > 0 ? (
+                    <AppText variant="caption" color={colors.accent}>
+                      {t('discover.ratingValue', { rating: comment.rating })}
+                    </AppText>
+                  ) : null}
+                </View>
               </Pressable>
               {hidden ? (
-                <Pressable onPress={() => setRevealed((prev) => ({ ...prev, [comment.id]: true }))}>
-                  <AppText color={colors.accent}>
-                    {t('comment.spoiler')} · {t('comment.reveal')}
+                <Pressable
+                  onPress={() => setRevealed((prev) => ({ ...prev, [comment.id]: true }))}
+                  style={[styles.spoilerBox, { borderColor: colors.border }]}
+                >
+                  <AppText color={colors.textSecondary}>
+                    {t('comment.spoiler')}
                   </AppText>
+                  <AppText color={colors.primary}>{t('comment.reveal')}</AppText>
                 </Pressable>
               ) : (
-                <AppText>{comment.body}</AppText>
+                <AppText style={styles.body}>{comment.body}</AppText>
               )}
-              <View style={styles.row}>
-                {enabled ? (
+              <View style={styles.commentFoot}>
+                {enabled && !own ? (
                   <Pressable
                     onPress={async () => {
-                      const next = await toggleCommentLike(comment.id);
-                      setComments((prev) =>
-                        prev.map((item) => (item.id === next.id ? next : item))
-                      );
+                      setError(null);
+                      try {
+                        const next = await toggleCommentLike(comment.id);
+                        setComments((prev) =>
+                          prev.map((item) => (item.id === next.id ? next : item))
+                        );
+                      } catch (e) {
+                        setError(extractApiErrorMessage(e, t('common.error')));
+                      }
                     }}
+                    style={[
+                      styles.likePill,
+                      {
+                        borderColor: comment.likedByMe ? colors.accent : colors.border,
+                        backgroundColor: colors.surfaceElevated,
+                      },
+                    ]}
                   >
-                    <AppText variant="caption" color={comment.likedByMe ? colors.accent : colors.textMuted}>
-                      {t('comment.like')} {comment.likeCount ?? 0}
+                    <AppText variant="caption" color={comment.likedByMe ? colors.accent : colors.textSecondary}>
+                      {comment.likedByMe ? '♥' : '♡'} {comment.likeCount ?? 0}
                     </AppText>
                   </Pressable>
-                ) : null}
+                ) : (
+                  <View style={[styles.likePill, { borderColor: colors.border }]}>
+                    <AppText variant="caption" color={colors.textMuted}>
+                      ♡ {comment.likeCount ?? 0}
+                    </AppText>
+                  </View>
+                )}
                 {own ? (
-                  <>
-                    <Pressable onPress={() => openComposer(comment)}>
+                  <View style={styles.ownActions}>
+                    <Pressable onPress={() => beginEdit(comment)} style={styles.textAction}>
                       <AppText variant="caption" color={colors.primary}>
                         {t('comment.edit')}
                       </AppText>
                     </Pressable>
                     <Pressable
                       onPress={async () => {
-                        await deleteComment(comment.id);
-                        if (mine?.id === comment.id) {
-                          setBody('');
-                          setSpoiler(false);
-                          setEditing(false);
+                        setError(null);
+                        try {
+                          await deleteComment(comment.id);
+                          if (editing) {
+                            setBody('');
+                            setSpoiler(false);
+                            setEditing(false);
+                          }
+                          await load();
+                        } catch (e) {
+                          setError(extractApiErrorMessage(e, t('common.error')));
                         }
-                        load();
                       }}
+                      style={styles.textAction}
                     >
                       <AppText variant="caption" color={colors.danger}>
                         {t('comment.delete')}
                       </AppText>
                     </Pressable>
-                  </>
+                  </View>
                 ) : null}
               </View>
             </View>
           );
         })
       )}
-
-      <Modal
-        visible={composer}
-        transparent
-        animationType="slide"
-        onRequestClose={() => {
-          Keyboard.dismiss();
-          setComposer(false);
-        }}
-      >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={styles.overlay}
-        >
-          <Pressable
-            style={[styles.backdrop, { backgroundColor: colors.overlay }]}
-            onPress={Keyboard.dismiss}
-          />
-          <View
-            style={[
-              styles.sheet,
-              { backgroundColor: colors.surfaceElevated, borderColor: colors.border },
-            ]}
-          >
-            <View style={styles.headerRow}>
-              <AppText variant="sectionTitle">
-                {editing ? t('comment.edit') : t('comment.write')}
-              </AppText>
-              <Pressable
-                onPress={() => {
-                  Keyboard.dismiss();
-                  setComposer(false);
-                }}
-              >
-                <AppText variant="caption" color={colors.textSecondary}>
-                  {t('common.cancel')}
-                </AppText>
-              </Pressable>
-            </View>
-            <ScrollView
-              keyboardShouldPersistTaps="handled"
-              keyboardDismissMode="interactive"
-              contentContainerStyle={styles.composer}
-            >
-              <TextInput
-                value={body}
-                onChangeText={setBody}
-                placeholder={editing ? t('comment.editPlaceholder') : t('comment.placeholder')}
-                placeholderTextColor={colors.textMuted}
-                multiline
-                style={[
-                  styles.input,
-                  { borderColor: colors.border, color: colors.text },
-                ]}
-              />
-              <View style={styles.row}>
-                <AppText variant="caption">{t('comment.spoiler')}</AppText>
-                <Switch
-                  value={spoiler}
-                  onValueChange={setSpoiler}
-                  trackColor={{ true: colors.accent, false: colors.border }}
-                />
-              </View>
-              <View style={styles.row}>
-                <Pressable onPress={Keyboard.dismiss} style={styles.action}>
-                  <AppText variant="caption" color={colors.textSecondary}>
-                    {t('common.done')}
-                  </AppText>
-                </Pressable>
-                <Pressable onPress={submit} disabled={busy} style={styles.action}>
-                  <AppText variant="caption" color={colors.primary}>
-                    {editing ? t('comment.update') : t('comment.save')}
-                  </AppText>
-                </Pressable>
-              </View>
-            </ScrollView>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
     </View>
   );
 }
@@ -281,46 +368,122 @@ const styles = StyleSheet.create({
   block: {
     gap: spacing.sm,
   },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-  },
-  headerRow: {
+  head: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: spacing.md,
+    gap: spacing.sm,
   },
-  overlay: {
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  backdrop: {
-    flex: 1,
-  },
-  sheet: {
-    borderTopLeftRadius: radii.lg,
-    borderTopRightRadius: radii.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: spacing.md,
-    gap: spacing.s12,
-    maxHeight: '70%',
-  },
-  composer: {
-    gap: spacing.s12,
-  },
-  input: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radii.md,
-    minHeight: 120,
-    maxHeight: 220,
-    padding: spacing.s12,
-    fontSize: typography.body.fontSize,
-    textAlignVertical: 'top',
-  },
-  action: {
+  writeHit: {
     minHeight: 44,
     justifyContent: 'center',
+  },
+  composer: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radii.lg,
+    padding: spacing.md,
+    gap: spacing.md,
+  },
+  input: {
+    minHeight: 96,
+    maxHeight: 180,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radii.md,
+    padding: spacing.s12,
+    fontSize: typography.body.fontSize,
+    lineHeight: 22,
+    textAlignVertical: 'top',
+  },
+  checkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    alignSelf: 'flex-start',
+  },
+  checkbox: {
+    width: 22,
+    height: 22,
+    borderWidth: 1,
+    borderRadius: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkMark: {
+    fontSize: 14,
+    lineHeight: 16,
+  },
+  composerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: spacing.sm,
+  },
+  textAction: {
+    minHeight: 40,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.xs,
+  },
+  send: {
+    minHeight: 40,
+    borderRadius: radii.md,
+    paddingHorizontal: spacing.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  comment: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radii.lg,
+    padding: spacing.md,
+    gap: spacing.sm,
+  },
+  commentHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  avatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  commentMeta: {
+    flex: 1,
+    gap: 2,
+  },
+  body: {
+    lineHeight: 22,
+  },
+  spoilerBox: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radii.md,
+    padding: spacing.md,
+    gap: spacing.xs,
+  },
+  commentFoot: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  likePill: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radii.md,
+    paddingHorizontal: spacing.sm,
+    minHeight: 32,
+    justifyContent: 'center',
+  },
+  ownActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  accessory: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    alignItems: 'flex-end',
   },
 });

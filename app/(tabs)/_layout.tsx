@@ -1,16 +1,43 @@
 import type { ComponentProps } from 'react';
-import { Tabs } from 'expo-router';
+import { Pressable } from 'react-native';
+import { Tabs, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 
 import { NotificationBell } from '@/src/components/NotificationBell';
+import { useAuth } from '@/src/context/AuthContext';
 import { useThemeColors } from '@/src/hooks/useThemeColors';
 
 function TabIcon(props: {
   name: ComponentProps<typeof FontAwesome>['name'];
   color: string;
 }) {
-  return <FontAwesome size={22} style={{ marginBottom: -2 }} {...props} />;
+  return <FontAwesome size={18} {...props} />;
+}
+
+function SettingsButton() {
+  const { t } = useTranslation();
+  const colors = useThemeColors();
+  const router = useRouter();
+  const { isAuthenticated } = useAuth();
+  if (!isAuthenticated) return null;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={t('profile.settings')}
+      onPress={() => router.push('/settings')}
+      hitSlop={8}
+      style={({ pressed }) => ({
+        minWidth: 44,
+        minHeight: 44,
+        alignItems: 'center',
+        justifyContent: 'center',
+        opacity: pressed ? 0.7 : 1,
+      })}
+    >
+      <FontAwesome name="cog" size={18} color={colors.textSecondary} />
+    </Pressable>
+  );
 }
 
 export default function TabLayout() {
@@ -29,6 +56,7 @@ export default function TabLayout() {
           backgroundColor: colors.tabBar,
           borderTopColor: colors.border,
         },
+        tabBarItemStyle: { minHeight: 44 },
         sceneStyle: { backgroundColor: colors.background },
       }}
     >
@@ -64,6 +92,7 @@ export default function TabLayout() {
         name="profile"
         options={{
           title: t('tabs.profile'),
+          headerRight: () => <SettingsButton />,
           tabBarIcon: ({ color }) => (
             <TabIcon name="user" color={String(color)} />
           ),

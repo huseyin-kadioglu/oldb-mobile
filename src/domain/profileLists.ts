@@ -28,3 +28,14 @@ export function otherActivities(items: ProfileActivity[]): ProfileActivity[] {
     .filter((item) => item.bookId != null && !isFinishedStatus(item.status))
     .sort((a, b) => timeValue(b.updateDate || b.readDate) - timeValue(a.updateDate || a.readDate));
 }
+
+/** Shelf actions, plus finished books when the reader left a comment. */
+export function activityFeed(items: ProfileActivity[]): ProfileActivity[] {
+  return items
+    .filter(
+      (item) =>
+        item.bookId != null &&
+        (!isFinishedStatus(item.status) || !!item.comment?.trim())
+    )
+    .sort((a, b) => timeValue(b.updateDate || b.readDate) - timeValue(a.updateDate || a.readDate));
+}

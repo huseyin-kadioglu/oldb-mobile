@@ -11,13 +11,15 @@ import { radii, spacing } from '@/src/theme';
 type Props = {
   book: ContinueReadingBook;
   onPressBook: () => void;
-  onUpdateProgress: () => void;
+  onUpdateProgress?: () => void;
+  plain?: boolean;
 };
 
 export function CurrentlyReadingCard({
   book,
   onPressBook,
   onUpdateProgress,
+  plain,
 }: Props) {
   const { t } = useTranslation();
   const colors = useThemeColors();
@@ -27,42 +29,54 @@ export function CurrentlyReadingCard({
     <View
       style={[
         styles.card,
-        { backgroundColor: colors.surface, borderColor: colors.border },
+        plain ? styles.plain : null,
+        plain
+          ? null
+          : { backgroundColor: colors.surface, borderColor: colors.border },
       ]}
     >
-      <Pressable onPress={onPressBook} style={styles.row}>
-        <BookCover uri={book.coverUrl} width={84} height={126} />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={book.title}
+        onPress={onPressBook}
+        style={({ pressed }) => [styles.row, { opacity: pressed ? 0.72 : 1 }]}
+      >
+        <BookCover uri={book.coverUrl} width={plain ? 40 : 52} height={plain ? 60 : 78} />
         <View style={styles.meta}>
-          <AppText variant="bookTitle" numberOfLines={2}>
+          <AppText variant="bookTitle" numberOfLines={1}>
             {book.title}
           </AppText>
           {book.authorName ? (
-            <AppText variant="bodySmall" color={colors.textSecondary} numberOfLines={1}>
+            <AppText variant="caption" color={colors.textSecondary} numberOfLines={1}>
               {book.authorName}
             </AppText>
           ) : null}
-          {book.currentPage != null && book.pageCount != null ? (
-            <AppText variant="caption" color={colors.textMuted}>
-              {t('home.pageOf', {
-                current: book.currentPage,
-                total: book.pageCount,
-              })}
-            </AppText>
-          ) : null}
-          {percent != null ? (
-            <>
-              <ProgressBar value={percent} />
+          <View style={styles.pageRow}>
+            {book.currentPage != null && book.pageCount != null ? (
+              <AppText variant="caption" color={colors.textSecondary} numberOfLines={1} style={styles.pages}>
+                {t('home.pageOf', {
+                  current: book.currentPage,
+                  total: book.pageCount,
+                })}
+              </AppText>
+            ) : (
+              <View style={styles.pages} />
+            )}
+            {percent != null ? (
               <AppText variant="caption" color={colors.textSecondary}>
                 {t('home.percent', { value: percent })}
               </AppText>
-            </>
+            ) : null}
+          </View>
+          {percent != null ? <ProgressBar value={percent} compact /> : null}
+          {onUpdateProgress ? (
+            <Pressable onPress={onUpdateProgress} hitSlop={8} style={styles.update}>
+              <AppText variant="caption" color={colors.primary}>
+                {t('home.updateProgress')} →
+              </AppText>
+            </Pressable>
           ) : null}
         </View>
-      </Pressable>
-      <Pressable onPress={onUpdateProgress} hitSlop={8}>
-        <AppText variant="caption" color={colors.primary}>
-          {t('home.updateProgress')}
-        </AppText>
       </Pressable>
     </View>
   );
@@ -71,17 +85,35 @@ export function CurrentlyReadingCard({
 const styles = StyleSheet.create({
   card: {
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radii.lg,
-    padding: spacing.md,
-    gap: spacing.sm,
+    borderRadius: radii.md,
+    padding: spacing.s12,
+  },
+  plain: {
+    borderWidth: 0,
+    padding: 0,
+    backgroundColor: 'transparent',
   },
   row: {
     flexDirection: 'row',
-    gap: spacing.md,
+    gap: spacing.s12,
+    alignItems: 'center',
   },
   meta: {
     flex: 1,
-    gap: spacing.sm,
+    gap: spacing.xs,
     justifyContent: 'center',
+  },
+  pageRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  pages: {
+    flex: 1,
+  },
+  update: {
+    minHeight: 32,
+    justifyContent: 'center',
+    alignSelf: 'flex-start',
   },
 });

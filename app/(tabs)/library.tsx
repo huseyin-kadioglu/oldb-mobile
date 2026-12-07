@@ -1,18 +1,19 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   FlatList,
   Pressable,
-  ScrollView,
   StyleSheet,
   useWindowDimensions,
   View,
 } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { getProfileBookList, getProfileSummary } from '@/src/api/apiService';
 import { extractApiErrorMessage } from '@/src/api/client';
 import { BookCard } from '@/src/components/BookCard';
+import { CurrentlyReadingCard } from '@/src/components/CurrentlyReadingCard';
 import {
   AppText,
   EmptyState,
@@ -20,25 +21,35 @@ import {
   PrimaryButton,
 } from '@/src/components/ui';
 import { useAuth } from '@/src/context/AuthContext';
-import { LibraryShelfId, SHELF_TO_LIST_TYPE } from '@/src/domain/statuses';
+import { coverWidthFor } from '@/src/storage/gridColumns';
+import { LibraryShelfId } from '@/src/domain/statuses';
 import {
   readingBookId,
   type BookDto,
   type ContinueReadingBook,
 } from '@/src/domain/types';
 import { useThemeColors } from '@/src/hooks/useThemeColors';
-import { coverWidthFor } from '@/src/storage/gridColumns';
-import { radii, spacing } from '@/src/theme';
+import { spacing } from '@/src/theme';
 
-const SHELVES: LibraryShelfId[] = [
-  'reading',
+const CATEGORIES: LibraryShelfId[] = [
+  'library',
   'want',
   'completed',
-  'library',
+  'favorites',
   'shopping',
   'dropped',
-  'favorites',
 ];
+
+function uniqueBooks(books: BookDto[]): BookDto[] {
+  const seen = new Set<number>();
+  const next: BookDto[] = [];
+  for (const book of books) {
+    if (book?.id == null || seen.has(book.id)) continue;
+    seen.add(book.id);
+    next.push(book);
+  }
+  return next;
+}
 
 function fromReading(book: ContinueReadingBook): BookDto | null {
   const id = readingBookId(book);
@@ -58,57 +69,25 @@ export default function LibraryScreen() {
   const { t } = useTranslation();
   const colors = useThemeColors();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { user, isAuthenticated } = useAuth();
   const { width } = useWindowDimensions();
-  const coverWidth = coverWidthFor(width, 4, spacing.md, spacing.sm);
+  const coverWidth = coverWidthFor(width, 4, spacing.screen, spacing.sm);
+  const categoryWidth = Math.floor((width - spacing.screen * 2 - spacing.sm * 2) / 3);
 
-  const [shelf, setShelf] = useState<LibraryShelfId>('reading');
-  const [books, setBooks] = useState<BookDto[]>([]);
-  const [counts, setCounts] = useState<Partial<Record<LibraryShelfId, number>>>({});
+  const [shelf, setShelf] = useState<LibraryShelfId>('library');
+  const [shelves, setShelves] = useState<Partial<Record<LibraryShelfId, BookDto[]>>>({});
+  const [reading, setReading] = useState<BookDto[]>([]);
   const [ratings, setRatings] = useState<Record<number, number>>({});
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const listType = SHELF_TO_LIST_TYPE[shelf];
-
-  const load = useCallback(async () => {
+  const loadHome = useCallback(async () => {
     if (!isAuthenticated || !user?.username) {
-      setBooks([]);
+      setLoading(false);
       return;
     }
-    setLoading(true);
     setError(null);
-    try {
-      if (shelf === 'reading' || shelf === 'want') {
-        const [summary, readlist] = await Promise.all([
-          getProfileSummary(),
-          getProfileBookList(user.username, 'readlist'),
-        ]);
-        const reading = (summary.continueReading ?? [])
-          .filter((book) => (book.currentPage ?? 0) > 0)
-          .map(fromReading)
-          .filter((book): book is BookDto => book != null);
-        const readingIds = new Set(reading.map((book) => book.id));
-        if (shelf === 'reading') {
-          setBooks(reading);
-        } else {
-          const list = Array.isArray(readlist) ? readlist : [];
-          setBooks(list.filter((book) => !readingIds.has(book.id)));
-        }
-      } else {
-        const data = await getProfileBookList(user.username, listType);
-        setBooks(Array.isArray(data) ? data : []);
-      }
-    } catch (e) {
-      setError(extractApiErrorMessage(e, t('common.error')));
-      setBooks([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [isAuthenticated, user?.username, listType, shelf, t]);
-
-  const loadCounts = useCallback(async () => {
-    if (!isAuthenticated || !user?.username) return;
     try {
       const username = user.username;
       const [summary, readlist, completed, owned, shopping, dropped, favorites] =
@@ -121,69 +100,42 @@ export default function LibraryScreen() {
           getProfileBookList(username, 'dropped'),
           getProfileBookList(username, 'favorites'),
         ]);
-      const readingIds = new Set(
-        (summary.continueReading ?? [])
-          .filter((book) => (book.currentPage ?? 0) > 0)
-          .map((book) => readingBookId(book))
-          .filter((id): id is number => id != null)
-      );
-      const readlistBooks = Array.isArray(readlist) ? readlist : [];
+      const readingBooks = (summary.continueReading ?? [])
+        .filter((book) => (book.currentPage ?? 0) > 0)
+        .map(fromReading)
+        .filter((book): book is BookDto => book != null);
+      const readingIds = new Set(readingBooks.map((book) => book.id));
       const nextRatings: Record<number, number> = {};
       for (const review of summary.reviews ?? []) {
         if (review.bookId && (review.rating ?? 0) > 0) {
           nextRatings[review.bookId] = Number(review.rating);
         }
       }
+      const want = uniqueBooks(
+        (Array.isArray(readlist) ? readlist : []).filter((book) => !readingIds.has(book.id))
+      );
+      const next: Partial<Record<LibraryShelfId, BookDto[]>> = {
+        want,
+        completed: uniqueBooks(Array.isArray(completed) ? completed : []),
+        library: uniqueBooks(Array.isArray(owned) ? owned : []),
+        shopping: uniqueBooks(Array.isArray(shopping) ? shopping : []),
+        dropped: uniqueBooks(Array.isArray(dropped) ? dropped : []),
+        favorites: uniqueBooks(Array.isArray(favorites) ? favorites : []),
+      };
+      setReading(readingBooks);
       setRatings(nextRatings);
-      setCounts({
-        reading: readingIds.size,
-        want: readlistBooks.filter((book) => !readingIds.has(book.id)).length,
-        completed: Array.isArray(completed) ? completed.length : 0,
-        library: Array.isArray(owned) ? owned.length : 0,
-        shopping: Array.isArray(shopping) ? shopping.length : 0,
-        dropped: Array.isArray(dropped) ? dropped.length : 0,
-        favorites: Array.isArray(favorites) ? favorites.length : 0,
-      });
-    } catch {
-      // Shelf contents still load on their own.
+      setShelves(next);
+    } catch (e) {
+      setError(extractApiErrorMessage(e, t('common.error')));
+    } finally {
+      setLoading(false);
     }
-  }, [isAuthenticated, user?.username]);
+  }, [isAuthenticated, t, user?.username]);
 
   useFocusEffect(
     useCallback(() => {
-      load();
-      loadCounts();
-    }, [load, loadCounts])
-  );
-
-  const chips = useMemo(
-    () =>
-      SHELVES.map((id) => {
-        const selected = shelf === id;
-        return (
-          <Pressable
-            key={id}
-            onPress={() => setShelf(id)}
-            style={[
-              styles.chip,
-              {
-                borderColor: selected ? colors.accent : colors.border,
-                backgroundColor: colors.surfaceElevated,
-              },
-            ]}
-          >
-            <AppText variant="caption" color={selected ? colors.primary : colors.text}>
-              {counts[id] == null
-                ? t(`library.shelves.${id}`)
-                : t('library.chipCount', {
-                    label: t(`library.shelves.${id}`),
-                    count: counts[id],
-                  })}
-            </AppText>
-          </Pressable>
-        );
-      }),
-    [shelf, colors, t, counts]
+      loadHome();
+    }, [loadHome])
   );
 
   if (!isAuthenticated) {
@@ -198,47 +150,80 @@ export default function LibraryScreen() {
     );
   }
 
+  const books = (shelves[shelf] ?? []).map((book) =>
+    ratings[book.id] ? { ...book, rating: ratings[book.id] } : book
+  );
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <View style={styles.toolbar}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.chipScroll}
-          contentContainerStyle={styles.chips}
-        >
-          {chips}
-        </ScrollView>
-      </View>
-      <AppText variant="caption" color={colors.textSecondary} style={styles.count}>
-        {t('library.shelfCount', {
-          label: t(`library.shelves.${shelf}`),
-          count: books.length,
-        })}
-      </AppText>
-
-      {loading ? (
+      {loading && books.length === 0 && reading.length === 0 ? (
         <LoadingBlock />
       ) : (
         <FlatList
-          key="library-4"
-          data={books.map((book) =>
-            ratings[book.id] ? { ...book, rating: ratings[book.id] } : book
-          )}
+          data={books}
           keyExtractor={(item) => String(item.id)}
           numColumns={4}
-          contentContainerStyle={styles.list}
+          keyboardDismissMode="on-drag"
+          contentContainerStyle={[
+            styles.list,
+            { paddingBottom: insets.bottom + spacing.xl },
+          ]}
           columnWrapperStyle={books.length > 0 ? styles.row : undefined}
+          ListHeaderComponent={
+            <View style={styles.header}>
+              {reading.map((book) => (
+                <CurrentlyReadingCard
+                  key={book.id}
+                  plain
+                  book={book}
+                  onPressBook={() => router.push(`/book/${book.id}`)}
+                />
+              ))}
+              <View style={styles.categories}>
+                {CATEGORIES.map((id) => {
+                  const selected = shelf === id;
+                  return (
+                    <Pressable
+                      key={id}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected }}
+                      onPress={() => setShelf(id)}
+                      style={({ pressed }) => [
+                        styles.category,
+                        {
+                          width: categoryWidth,
+                          borderColor: selected ? colors.primary : colors.border,
+                          opacity: pressed ? 0.72 : 1,
+                        },
+                      ]}
+                    >
+                      <AppText
+                        variant="caption"
+                        numberOfLines={1}
+                        color={selected ? colors.primary : colors.text}
+                      >
+                        {t(`library.shelves.${id}`)}
+                      </AppText>
+                      <AppText variant="caption" color={colors.textSecondary}>
+                        {shelves[id]?.length ?? 0}
+                      </AppText>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <AppText>
+                {t('library.shelfCount', {
+                  label: t(`library.shelves.${shelf}`),
+                  count: books.length,
+                })}
+              </AppText>
+            </View>
+          }
           ListEmptyComponent={
-            <EmptyState message={error ?? t('library.empty')} />
+            loading ? undefined : <EmptyState message={error ?? t('library.empty')} />
           }
           renderItem={({ item }) => (
-            <BookCard
-              book={item}
-              width={coverWidth}
-              preferUserRating
-              showProgress={shelf === 'reading'}
-            />
+            <BookCard book={item} width={coverWidth} preferUserRating />
           )}
         />
       )}
@@ -247,43 +232,32 @@ export default function LibraryScreen() {
 }
 
 const styles = StyleSheet.create({
-  toolbar: {
-    gap: spacing.sm,
-    marginTop: spacing.sm,
-    marginBottom: spacing.s12,
-    paddingRight: spacing.md,
-  },
-  chipScroll: {
-    flexGrow: 0,
-    maxHeight: 44,
-  },
-  chips: {
-    alignItems: 'center',
-    paddingHorizontal: spacing.md,
-    gap: spacing.sm,
-  },
-  chip: {
-    height: 32,
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderRadius: radii.md,
-    paddingHorizontal: spacing.md,
-  },
-  count: {
-    paddingHorizontal: spacing.md,
-    paddingBottom: spacing.sm,
-  },
   list: {
-    paddingHorizontal: spacing.md,
-    paddingBottom: spacing.xxl,
+    paddingHorizontal: spacing.screen,
+    paddingTop: spacing.sm,
+  },
+  header: {
+    gap: spacing.md,
+    marginBottom: spacing.sm,
+  },
+  categories: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  category: {
+    minHeight: 44,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 8,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.sm,
+    justifyContent: 'center',
+    gap: 2,
   },
   row: {
     justifyContent: 'flex-start',
     gap: spacing.sm,
     marginBottom: spacing.sm,
-  },
-  cell: {
-    gap: spacing.xs,
   },
   center: {
     flex: 1,

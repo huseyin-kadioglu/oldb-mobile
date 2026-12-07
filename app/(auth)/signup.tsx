@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -33,6 +34,7 @@ export default function SignupScreen() {
   const [success, setSuccess] = useState(false);
 
   const onSubmit = async () => {
+    Keyboard.dismiss();
     setLoading(true);
     setError(null);
     try {
@@ -93,6 +95,8 @@ export default function SignupScreen() {
               value={password}
               onChangeText={setPassword}
               secureTextEntry
+              returnKeyType="go"
+              onSubmitEditing={onSubmit}
             />
             {error ? <AppText color={colors.danger}>{error}</AppText> : null}
             <PrimaryButton
@@ -101,7 +105,10 @@ export default function SignupScreen() {
               loading={loading}
               disabled={!fullName || !username || !email || !password}
             />
-            <Link href="/(auth)/login" style={{ color: colors.primary }}>
+            <Link
+              href="/(auth)/login"
+              style={{ color: colors.primary, minHeight: 44, textAlignVertical: 'center' }}
+            >
               {t('auth.hasAccount')}
             </Link>
           </>

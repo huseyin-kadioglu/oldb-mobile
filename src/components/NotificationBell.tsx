@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { useFocusEffect, useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 
 import { getUnreadNotificationCount } from '@/src/api/apiService';
 import { AppText } from '@/src/components/ui';
@@ -10,6 +11,7 @@ import { useThemeColors } from '@/src/hooks/useThemeColors';
 import { palette } from '@/src/theme';
 
 export function NotificationBell() {
+  const { t } = useTranslation();
   const colors = useThemeColors();
   const router = useRouter();
   const { isAuthenticated } = useAuth();
@@ -39,9 +41,11 @@ export function NotificationBell() {
 
   return (
     <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={t('notifications.title')}
       onPress={() => router.push('/notifications')}
       hitSlop={8}
-      style={styles.hit}
+      style={({ pressed }) => [styles.hit, { opacity: pressed ? 0.7 : 1 }]}
     >
       <FontAwesome name="bell-o" size={20} color={colors.text} />
       {count > 0 ? (

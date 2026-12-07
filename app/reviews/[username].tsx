@@ -1,6 +1,6 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useLayoutEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
 import { getProfileSummary, getProfileSummaryByUsername } from '@/src/api/apiService';
@@ -26,9 +26,14 @@ export default function ReviewsScreen() {
   const { t } = useTranslation();
   const colors = useThemeColors();
   const router = useRouter();
+  const navigation = useNavigation();
   const { user } = useAuth();
   const [items, setItems] = useState<ProfileReview[]>([]);
   const [loading, setLoading] = useState(true);
+
+  useLayoutEffect(() => {
+    navigation.setOptions({ title: t('profile.reviews') });
+  }, [navigation, t]);
 
   const load = useCallback(async () => {
     if (!name) return;
@@ -42,7 +47,6 @@ export default function ReviewsScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      setLoading(true);
       load().catch(() => setLoading(false));
     }, [load])
   );
@@ -52,11 +56,10 @@ export default function ReviewsScreen() {
       style={{ flex: 1, backgroundColor: colors.background }}
       contentContainerStyle={styles.pad}
     >
-      <AppText variant="screenTitle">{t('profile.reviews')}</AppText>
-      {loading ? (
+      {loading && items.length === 0 ? (
         <LoadingBlock />
       ) : items.length === 0 ? (
-        <EmptyState message={t('comment.empty')} />
+        <EmptyState message={t('profile.reviewsEmpty')} />
       ) : (
         items.map((review) => (
           <Pressable

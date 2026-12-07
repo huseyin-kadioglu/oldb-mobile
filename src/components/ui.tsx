@@ -68,6 +68,8 @@ export function PrimaryButton({
   const colors = useThemeColors();
   return (
     <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
       onPress={onPress}
       disabled={disabled || loading}
       style={({ pressed }) => [
@@ -92,19 +94,24 @@ export function PrimaryButton({
 export function SecondaryButton({
   label,
   onPress,
+  selected,
 }: {
   label: string;
   onPress: () => void;
+  selected?: boolean;
 }) {
   const colors = useThemeColors();
   return (
     <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: !!selected }}
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
         styles.secondaryButton,
         {
-          borderColor: colors.border,
+          borderColor: selected ? colors.primary : colors.border,
+          backgroundColor: selected ? colors.surface : 'transparent',
           opacity: pressed ? 0.7 : 1,
         },
       ]}
@@ -123,6 +130,8 @@ export function Field({
   keyboardType = 'default',
   placeholder,
   multiline,
+  returnKeyType,
+  onSubmitEditing,
 }: {
   label: string;
   value: string;
@@ -132,6 +141,8 @@ export function Field({
   keyboardType?: 'default' | 'email-address' | 'numeric';
   placeholder?: string;
   multiline?: boolean;
+  returnKeyType?: 'done' | 'next' | 'go';
+  onSubmitEditing?: () => void;
 }) {
   const colors = useThemeColors();
   return (
@@ -148,6 +159,9 @@ export function Field({
         placeholder={placeholder}
         placeholderTextColor={colors.textMuted}
         multiline={multiline}
+        returnKeyType={returnKeyType}
+        onSubmitEditing={onSubmitEditing}
+        blurOnSubmit={!multiline}
         textAlignVertical={multiline ? 'top' : 'center'}
         style={[
           styles.input,
@@ -249,7 +263,7 @@ export function LoadingBlock() {
 
 const styles = StyleSheet.create({
   button: {
-    minHeight: 48,
+    minHeight: 44,
     borderRadius: radii.md,
     alignItems: 'center',
     justifyContent: 'center',

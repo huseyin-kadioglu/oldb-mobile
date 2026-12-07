@@ -1,7 +1,7 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useLayoutEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
@@ -11,7 +11,7 @@ import {
   markNotificationsRead,
 } from '@/src/api/apiService';
 import { resolveMediaUrl } from '@/src/api/config';
-import { AppText, EmptyState, LoadingBlock } from '@/src/components/ui';
+import { AppText, EmptyState, LoadingBlock, SecondaryButton } from '@/src/components/ui';
 import type { AppNotification } from '@/src/domain/types';
 import { useThemeColors } from '@/src/hooks/useThemeColors';
 import { spacing } from '@/src/theme';
@@ -75,23 +75,29 @@ export default function NotificationsScreen() {
   const { t } = useTranslation();
   const colors = useThemeColors();
   const router = useRouter();
+  const navigation = useNavigation();
   const [items, setItems] = useState<AppNotification[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useLayoutEffect(() => {
+    navigation.setOptions({ title: t('notifications.title') });
+  }, [navigation, t]);
 
   const load = useCallback(async () => {
     try {
       const data = await getNotifications(30);
       setItems(Array.isArray(data) ? data : []);
+      setError(null);
     } catch {
-      setItems([]);
+      setError(t('common.error'));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useFocusEffect(
     useCallback(() => {
-      setLoading(true);
       load();
     }, [load])
   );
@@ -103,9 +109,8 @@ export default function NotificationsScreen() {
       style={{ flex: 1, backgroundColor: colors.background }}
       contentContainerStyle={styles.padded}
     >
-      <View style={styles.header}>
-        <AppText variant="screenTitle">{t('notifications.title')}</AppText>
-        {unread ? (
+      {unread ? (
+        <View style={styles.header}>
           <Pressable
             onPress={async () => {
               await markNotificationsRead();
@@ -116,10 +121,15 @@ export default function NotificationsScreen() {
               {t('notifications.markAll')}
             </AppText>
           </Pressable>
-        ) : null}
-      </View>
-      {loading ? (
+        </View>
+      ) : null}
+      {loading && items.length === 0 ? (
         <LoadingBlock />
+      ) : error && items.length === 0 ? (
+        <View style={{ gap: spacing.s12 }}>
+          <EmptyState message={error} />
+          <SecondaryButton label={t('common.retry')} onPress={load} />
+        </View>
       ) : items.length === 0 ? (
         <EmptyState message={t('notifications.empty')} />
       ) : (
@@ -128,6 +138,7 @@ export default function NotificationsScreen() {
           return (
             <Pressable
               key={item.id}
+              accessibilityRole="button"
               onPress={async () => {
                 if (!item.read) {
                   await markNotificationRead(item.id).catch(() => undefined);
@@ -137,7 +148,13 @@ export default function NotificationsScreen() {
                 }
                 openTarget(router, item);
               }}
-              style={styles.row}
+              style={({ pressed }) => [
+                styles.row,
+                {
+                  backgroundColor: item.read ? 'transparent' : colors.surface,
+                  opacity: pressed ? 0.72 : 1,
+                },
+              ]}
             >
               <View
                 style={[
@@ -178,13 +195,17 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.s12,
+    justifyContent: 'flex-end',
+    minHeight: 44,
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.s12,
+    minHeight: 44,
+    borderRadius: 8,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.sm,
   },
   avatar: {
     width: 40,

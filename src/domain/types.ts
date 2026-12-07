@@ -163,6 +163,7 @@ export type SearchSuggestions = {
     name?: string;
     imageUrl?: string | null;
     bookCount?: number;
+    country?: string | null;
   }[];
 };
 
@@ -286,6 +287,17 @@ export type BookSocial = {
   authorOtherBooks?: BookDto[];
 };
 
+export type YearPage = {
+  books?: BookDto[];
+  nobelPrizeWinner?: BookDto | null;
+  author?: {
+    id?: number;
+    name?: string;
+    portrait?: string | null;
+    nobelYear?: number | null;
+  } | null;
+};
+
 export type AuthorDetail = {
   id: number;
   name?: string;
@@ -301,6 +313,8 @@ export type AuthorDetail = {
   averageRating?: number;
   ratingCount?: number;
   userRating?: number;
+  wonNobelPrize?: boolean;
+  nobelYear?: number | null;
 };
 
 export type UserActivityPayload = {
