@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   FlatList,
   Pressable,
@@ -6,6 +6,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -29,15 +30,18 @@ import {
   type ContinueReadingBook,
 } from '@/src/domain/types';
 import { useThemeColors } from '@/src/hooks/useThemeColors';
-import { spacing } from '@/src/theme';
+import { radii, spacing } from '@/src/theme';
 
-const CATEGORIES: LibraryShelfId[] = [
-  'library',
-  'want',
-  'completed',
-  'favorites',
-  'shopping',
-  'dropped',
+const CATEGORIES: {
+  id: LibraryShelfId;
+  icon: React.ComponentProps<typeof FontAwesome>['name'];
+}[] = [
+  { id: 'library', icon: 'book' },
+  { id: 'want', icon: 'bookmark' },
+  { id: 'completed', icon: 'check' },
+  { id: 'favorites', icon: 'heart' },
+  { id: 'shopping', icon: 'shopping-cart' },
+  { id: 'dropped', icon: 'times' },
 ];
 
 function uniqueBooks(books: BookDto[]): BookDto[] {
@@ -180,7 +184,7 @@ export default function LibraryScreen() {
                 />
               ))}
               <View style={styles.categories}>
-                {CATEGORIES.map((id) => {
+                {CATEGORIES.map(({ id, icon }) => {
                   const selected = shelf === id;
                   return (
                     <Pressable
@@ -193,25 +197,43 @@ export default function LibraryScreen() {
                         {
                           width: categoryWidth,
                           borderColor: selected ? colors.primary : colors.border,
+                          backgroundColor: colors.surface,
                           opacity: pressed ? 0.72 : 1,
                         },
                       ]}
                     >
-                      <AppText
-                        variant="caption"
-                        numberOfLines={1}
-                        color={selected ? colors.primary : colors.text}
+                      <View
+                        style={[
+                          styles.iconWell,
+                          {
+                            borderColor: selected ? colors.primary : colors.border,
+                            backgroundColor: colors.surfaceElevated,
+                          },
+                        ]}
                       >
-                        {t(`library.shelves.${id}`)}
-                      </AppText>
-                      <AppText variant="caption" color={colors.textSecondary}>
-                        {shelves[id]?.length ?? 0}
-                      </AppText>
+                        <FontAwesome
+                          name={icon}
+                          size={13}
+                          color={selected ? colors.primary : colors.textSecondary}
+                        />
+                      </View>
+                      <View style={styles.categoryCopy}>
+                        <AppText
+                          variant="caption"
+                          numberOfLines={1}
+                          color={selected ? colors.primary : colors.text}
+                        >
+                          {t(`library.shelves.${id}`)}
+                        </AppText>
+                        <AppText variant="caption" color={colors.textSecondary}>
+                          {shelves[id]?.length ?? 0}
+                        </AppText>
+                      </View>
                     </Pressable>
                   );
                 })}
               </View>
-              <AppText>
+              <AppText variant="sectionTitle">
                 {t('library.shelfCount', {
                   label: t(`library.shelves.${shelf}`),
                   count: books.length,
@@ -246,13 +268,26 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   category: {
-    minHeight: 44,
+    minHeight: 52,
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 8,
+    borderRadius: radii.md,
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  iconWell: {
+    width: 28,
+    height: 28,
+    borderRadius: radii.sm,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
     justifyContent: 'center',
-    gap: 2,
+  },
+  categoryCopy: {
+    flex: 1,
+    gap: 1,
   },
   row: {
     justifyContent: 'flex-start',

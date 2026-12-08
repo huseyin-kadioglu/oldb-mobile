@@ -1,5 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { useTranslation } from 'react-i18next';
 
 import { AppText, BookCover, ProgressBar } from '@/src/components/ui';
@@ -13,6 +14,7 @@ type Props = {
   onPressBook: () => void;
   onUpdateProgress?: () => void;
   plain?: boolean;
+  chevron?: boolean;
 };
 
 export function CurrentlyReadingCard({
@@ -20,6 +22,7 @@ export function CurrentlyReadingCard({
   onPressBook,
   onUpdateProgress,
   plain,
+  chevron,
 }: Props) {
   const { t } = useTranslation();
   const colors = useThemeColors();
@@ -77,6 +80,9 @@ export function CurrentlyReadingCard({
             </Pressable>
           ) : null}
         </View>
+        {chevron ? (
+          <FontAwesome name="chevron-right" size={12} color={colors.textMuted} />
+        ) : null}
       </Pressable>
     </View>
   );

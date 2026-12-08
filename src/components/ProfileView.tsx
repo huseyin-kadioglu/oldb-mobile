@@ -8,6 +8,7 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
+import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -293,46 +294,58 @@ export function ProfileView({ username }: { username?: string }) {
             {name}
           </AppText>
           {profile?.username ? (
-            <AppText variant="caption" color={colors.textSecondary}>
+            <AppText variant="caption" color={colors.textSecondary} numberOfLines={1}>
               @{profile.username}
             </AppText>
           ) : null}
-          <AppText variant="caption" color={colors.textSecondary}>
+          <AppText variant="caption" color={colors.textSecondary} numberOfLines={1}>
             {formatCount(follow?.followerCount ?? 0)} {t('profile.followers').toLocaleLowerCase()}
-            {'  '}
+            {' · '}
             {formatCount(follow?.followingCount ?? 0)} {t('profile.following').toLocaleLowerCase()}
           </AppText>
-          {!own && isAuthenticated ? (
-            <Pressable onPress={toggleFollow} disabled={busy} style={styles.iconHit}>
-              <AppText variant="caption" color={colors.primary}>
-                {follow?.following ? t('profile.followingState') : t('profile.follow')}
+        </View>
+        {own ? (
+          <Pressable
+            onPress={() => {
+              setBio(profile?.bio ?? '');
+              setLocation(profile?.location ?? '');
+              setGoal(profile?.yearlyBookGoal != null ? String(profile.yearlyBookGoal) : '');
+              setEditing(true);
+            }}
+            style={[styles.editButton, { borderColor: colors.primary }]}
+          >
+            <AppText variant="caption" color={colors.primary}>
+              {t('profile.edit')}
+            </AppText>
+          </Pressable>
+        ) : isAuthenticated ? (
+          <Pressable
+            onPress={toggleFollow}
+            disabled={busy}
+            style={[styles.editButton, { borderColor: colors.primary }]}
+          >
+            <AppText variant="caption" color={colors.primary}>
+              {follow?.following ? t('profile.followingState') : t('profile.follow')}
+            </AppText>
+          </Pressable>
+        ) : null}
+      </View>
+      {profile?.bio || profile?.location || own ? (
+        <View style={styles.identityMeta}>
+          {profile?.bio ? (
+            <AppText variant="caption" color={colors.textSecondary}>{profile.bio}</AppText>
+          ) : own ? (
+            <AppText variant="caption" color={colors.textMuted}>{t('profile.noBio')}</AppText>
+          ) : null}
+          {profile?.location ? (
+            <View style={styles.locationRow}>
+              <FontAwesome name="map-marker" size={12} color={colors.textSecondary} />
+              <AppText variant="caption" color={colors.textSecondary} numberOfLines={1}>
+                {profile.location}
               </AppText>
-            </Pressable>
+            </View>
           ) : null}
         </View>
-      </View>
-      {profile?.bio ? (
-        <AppText variant="bodySmall" color={colors.textSecondary}>{profile.bio}</AppText>
-      ) : own ? (
-        <AppText variant="bodySmall" color={colors.textMuted}>{t('profile.noBio')}</AppText>
-      ) : null}
-      {profile?.location ? (
-        <AppText variant="caption" color={colors.textSecondary}>
-          {profile.location}
-        </AppText>
-      ) : null}
-      {own ? (
-        <Pressable
-          onPress={() => {
-            setBio(profile?.bio ?? '');
-            setLocation(profile?.location ?? '');
-            setGoal(profile?.yearlyBookGoal != null ? String(profile.yearlyBookGoal) : '');
-            setEditing(true);
-          }}
-          style={[styles.editButton, { borderColor: colors.primary }]}
-        >
-          <AppText color={colors.primary}>{t('profile.edit')}</AppText>
-        </Pressable>
       ) : null}
       <View style={[styles.stats, { borderColor: colors.border }]}>
         <Stat label={t('profile.statsBooks')} value={formatCount(profile?.bookRead ?? 0)} />
@@ -429,12 +442,17 @@ export function ProfileView({ username }: { username?: string }) {
                 </AppText>
               ) : null}
             </View>
+          ) : own ? (
+            <Pressable onPress={() => setQuoteOpen(true)} hitSlop={8} style={styles.iconHit}>
+              <AppText variant="caption" color={colors.primary}>{t('profile.addQuote')}</AppText>
+            </Pressable>
           ) : null}
           <View style={styles.rowBetween}>
             <AppText variant="sectionTitle">{t('profile.favoriteBooks')}</AppText>
-            {own ? (
-              <Pressable onPress={() => setQuoteOpen(true)} hitSlop={8} style={styles.iconHit}>
-                <AppText color={colors.primary}>{t('profile.addQuote')}</AppText>
+            {favorites.length > 0 ? (
+              <Pressable onPress={() => setSection('books')} hitSlop={8} style={styles.seeAll}>
+                <AppText variant="caption" color={colors.primary}>{t('home.seeAll')}</AppText>
+                <FontAwesome name="chevron-right" size={10} color={colors.primary} />
               </Pressable>
             ) : null}
           </View>
@@ -495,6 +513,7 @@ export function ProfileView({ username }: { username?: string }) {
                 return (
                   <CurrentlyReadingCard
                     key={String(id)}
+                    chevron
                     book={book}
                     onPressBook={() => id != null && router.push(`/book/${id}`)}
                     onUpdateProgress={own ? () => setProgressBook(book) : undefined}
@@ -822,16 +841,19 @@ function Shelf({
 const styles = StyleSheet.create({
   padded: {
     paddingHorizontal: spacing.screen,
-    paddingTop: spacing.s12,
-    gap: spacing.lg,
+    paddingTop: spacing.sm,
+    gap: spacing.md,
     paddingBottom: spacing.xl,
   },
   editButton: {
-    minHeight: 44,
+    minHeight: 36,
+    paddingHorizontal: spacing.s12,
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radii.md,
     alignItems: 'center',
     justifyContent: 'center',
+    alignSelf: 'center',
+    flexShrink: 0,
   },
   tabs: {
     flexDirection: 'row',
@@ -848,8 +870,8 @@ const styles = StyleSheet.create({
   quote: {
     fontFamily: 'Georgia',
     fontStyle: 'italic',
-    fontSize: 18,
-    lineHeight: 26,
+    fontSize: 16,
+    lineHeight: 22,
   },
   coverRow: {
     flexDirection: 'row',
@@ -874,8 +896,22 @@ const styles = StyleSheet.create({
   },
   header: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     gap: spacing.s12,
+  },
+  identityMeta: {
+    gap: 2,
+  },
+  locationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  seeAll: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    minHeight: 32,
   },
   metricRow: {
     flexDirection: 'row',
@@ -894,7 +930,7 @@ const styles = StyleSheet.create({
   },
   headerText: {
     flex: 1,
-    gap: spacing.xs,
+    gap: 1,
   },
   nameRow: {
     flexDirection: 'row',
@@ -929,24 +965,24 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   avatar: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
   },
   avatarImage: {
-    width: 72,
-    height: 72,
+    width: 64,
+    height: 64,
   },
   stats: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     borderTopWidth: StyleSheet.hairlineWidth,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    paddingVertical: spacing.s12,
+    paddingVertical: spacing.sm,
   },
   stat: {
     alignItems: 'center',

@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   Pressable,
   RefreshControl,
@@ -6,6 +6,7 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
+import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
@@ -123,6 +124,7 @@ export default function HomeScreen() {
   const weekDays = mondayWeek();
   const letters = weekdayLetters(i18n.language);
   const checkedDates = new Set(history?.dates ?? []);
+  const weekCount = weekDays.filter((iso) => checkedDates.has(iso) || (checkedIn && iso === toIso(new Date()))).length;
 
   const toggleCheckIn = async () => {
     try {
@@ -184,51 +186,69 @@ export default function HomeScreen() {
           style={[
             styles.panel,
             styles.statCard,
-            { backgroundColor: colors.surfaceElevated, borderColor: colors.border },
+            { backgroundColor: colors.surface, borderColor: colors.border },
           ]}
         >
-          <AppText variant="caption" color={colors.textSecondary}>
-            {t('home.streak')}
-          </AppText>
-          <AppText variant="bookTitle">
-            {t('home.streakDays', { count: formatCount(streak) })}
-          </AppText>
+          <View style={styles.statTop}>
+            <IconWell name="fire" />
+            <View style={styles.statCopy}>
+              <AppText variant="caption" color={colors.textSecondary}>
+                {t('home.streak')}
+              </AppText>
+              <AppText variant="bookTitle">
+                {t('home.streakDays', { count: formatCount(streak) })}
+              </AppText>
+            </View>
+          </View>
         </View>
         <View
           style={[
             styles.panel,
             styles.statCard,
-            { backgroundColor: colors.surfaceElevated, borderColor: colors.border },
+            { backgroundColor: colors.surface, borderColor: colors.border },
           ]}
         >
-          <AppText variant="caption" color={colors.textSecondary}>
-            {t('home.yearlyGoal', { year })}
-          </AppText>
-          {goal > 0 ? (
-            <>
-              <AppText variant="bookTitle">
-                {t('home.goalRatio', {
-                  read: formatCount(readThisYear),
-                  goal: formatCount(goal),
-                })}
+          <View style={styles.statTop}>
+            <IconWell name="dot-circle-o" />
+            <View style={styles.statCopy}>
+              <AppText variant="caption" color={colors.textSecondary}>
+                {t('home.yearlyGoal', { year })}
               </AppText>
-              <ProgressBar value={goalPercent} />
-            </>
-          ) : (
-            <AppText variant="bookTitle">{t('home.noGoal')}</AppText>
-          )}
+              {goal > 0 ? (
+                <View style={styles.goalLine}>
+                  <AppText variant="bookTitle" numberOfLines={1} style={styles.goalRatio}>
+                    {t('home.goalRatio', {
+                      read: formatCount(readThisYear),
+                      goal: formatCount(goal),
+                    })}
+                  </AppText>
+                  <AppText variant="caption" color={colors.textMuted}>
+                    {t('home.percent', { value: goalPercent })}
+                  </AppText>
+                </View>
+              ) : (
+                <AppText variant="bookTitle">{t('home.noGoal')}</AppText>
+              )}
+            </View>
+          </View>
+          {goal > 0 ? <ProgressBar value={goalPercent} compact /> : null}
         </View>
       </View>
 
       <View
         style={[
           styles.panel,
-          { backgroundColor: colors.surfaceElevated, borderColor: colors.border },
+          styles.weekPanel,
+          { backgroundColor: colors.surface, borderColor: colors.border },
         ]}
       >
-        <View style={styles.weekHeader}>
-          <AppText variant="caption" color={colors.textSecondary}>
+        <IconWell name="calendar-o" />
+        <View style={styles.weekCopy}>
+          <AppText variant="caption" color={colors.textSecondary} numberOfLines={1}>
             {t('home.weekActivity')}
+          </AppText>
+          <AppText variant="bookTitle">
+            {t('home.streakDays', { count: formatCount(weekCount) })}
           </AppText>
           <Pressable onPress={toggleCheckIn} hitSlop={8}>
             <AppText variant="caption" color={colors.primary}>
@@ -265,6 +285,7 @@ export default function HomeScreen() {
           return (
             <CurrentlyReadingCard
               key={String(id)}
+              chevron
               book={book}
               onPressBook={() => router.push(`/book/${id}`)}
               onUpdateProgress={() => setProgressBook(book)}
@@ -280,6 +301,15 @@ export default function HomeScreen() {
         title={t('home.fromAuthor')}
         subtitle={feed?.mostReadAuthorName || undefined}
         books={feed?.fromMostReadAuthor}
+        onSeeAll={
+          feed?.mostReadAuthorId
+            ? () =>
+                router.push({
+                  pathname: '/author/[id]',
+                  params: { id: String(feed.mostReadAuthorId) },
+                })
+            : undefined
+        }
       />
       <BookRail
         title={
@@ -337,15 +367,27 @@ function ReviewRail({ reviews }: { reviews?: CommunityReview[] | null }) {
   );
 }
 
+function IconWell({ name }: { name: React.ComponentProps<typeof FontAwesome>['name'] }) {
+  const colors = useThemeColors();
+  return (
+    <View style={[styles.iconWell, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}>
+      <FontAwesome name={name} size={14} color={colors.primary} />
+    </View>
+  );
+}
+
 function BookRail({
   title,
   subtitle,
   books,
+  onSeeAll,
 }: {
   title: string;
   subtitle?: string;
   books?: CommunityBook[] | null;
+  onSeeAll?: () => void;
 }) {
+  const { t } = useTranslation();
   const colors = useThemeColors();
   const router = useRouter();
   const items = (books ?? []).filter((book) => book?.id != null);
@@ -353,7 +395,19 @@ function BookRail({
 
   return (
     <View style={styles.rail}>
-      <AppText variant="sectionTitle">{title}</AppText>
+      <View style={styles.railHead}>
+        <AppText variant="sectionTitle" style={styles.railTitle}>
+          {title}
+        </AppText>
+        {onSeeAll ? (
+          <Pressable onPress={onSeeAll} hitSlop={8} style={styles.seeAll}>
+            <AppText variant="caption" color={colors.primary}>
+              {t('home.seeAll')}
+            </AppText>
+            <FontAwesome name="chevron-right" size={10} color={colors.primary} />
+          </Pressable>
+        ) : null}
+      </View>
       {subtitle ? (
         <AppText variant="caption" color={colors.textSecondary}>
           {subtitle}
@@ -399,21 +453,49 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radii.lg,
     padding: spacing.s12,
-    gap: spacing.xs,
+    gap: spacing.sm,
   },
-  weekHeader: {
+  statTop: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  statCopy: {
+    flex: 1,
+    gap: 2,
+  },
+  goalLine: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: spacing.xs,
+  },
+  goalRatio: {
+    flexShrink: 1,
+  },
+  iconWell: {
+    width: 32,
+    height: 32,
+    borderRadius: radii.sm,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  weekPanel: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  weekCopy: {
+    flex: 1,
+    gap: 2,
   },
   weekRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    gap: spacing.xs,
   },
   weekDay: {
     alignItems: 'center',
     gap: spacing.xs,
-    flex: 1,
+    width: 16,
   },
   dot: {
     width: 8,
@@ -422,6 +504,21 @@ const styles = StyleSheet.create({
   },
   rail: {
     gap: spacing.sm,
+  },
+  railHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  railTitle: {
+    flex: 1,
+  },
+  seeAll: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    minHeight: 32,
   },
   reviewRow: {
     flexDirection: 'row',
