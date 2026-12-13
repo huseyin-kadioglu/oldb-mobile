@@ -5,6 +5,7 @@
   "tabs": {
     "home": "Home",
     "discover": "Discover",
+    "activity": "Activity",
     "library": "Library",
     "profile": "Profile"
   },
@@ -65,10 +66,10 @@
     "editorChoice": "Editor's choice",
     "ratingValue": "★ {{rating}}",
     "sort": {
-      "mostRead": "Most read",
-      "highestRating": "Highest rated",
-      "mostFavorited": "Most favorited",
-      "newest": "Recently added",
+      "mostRead": "Popular",
+      "highestRating": "Best",
+      "mostFavorited": "Favorites",
+      "newest": "New",
       "yearDesc": "Newer publications",
       "yearAsc": "Older publications",
       "titleAsc": "A–Z",
@@ -206,6 +207,13 @@
     "unfollow": "Unfollow",
     "favorites": "Favorites",
     "favoriteBooks": "My favorite books",
+    "chooseBadge": "Choose badge",
+    "loginStreakDays": "{{count}}-day login streak",
+    "featuredEmpty": "You have not finished a book yet.",
+    "featuredSearch": "Search books or authors",
+    "featuredCount": "{{count}}/{{max}}",
+    "featuredLimit": "You can choose up to 4 books.",
+    "moveEarlier": "Move earlier",
     "overview": "Overview",
     "books": "Books",
     "readingStats": "Reading statistics",
@@ -231,6 +239,27 @@
     "community": "Community"
   },
   "activity": {
+    "today": "today",
+    "yesterday": "yesterday",
+    "daysAgo": "{{count}} days ago",
+    "empty": "No activity from the people you follow yet.",
+    "emptyFollowing": "Reading activity from people you follow will show up here.",
+    "one": {
+      "LIKE": "{{name}} liked {{title}}.",
+      "LIBRARY": "{{name}} added {{title}} to their library.",
+      "STARTED": "{{name}} started reading {{title}}.",
+      "FINISHED": "{{name}} finished {{title}}.",
+      "RATED": "{{name}} rated {{title}}.",
+      "COMMENTED": "{{name}} commented on {{title}}."
+    },
+    "many": {
+      "LIKE": "{{name}} liked {{title}} and {{count}} more books.",
+      "LIBRARY": "{{name}} added {{title}} and {{count}} more books to their library.",
+      "STARTED": "{{name}} started {{title}} and {{count}} more books.",
+      "FINISHED": "{{name}} finished {{title}} and {{count}} more books.",
+      "RATED": "{{name}} rated {{title}} and {{count}} more books.",
+      "COMMENTED": "{{name}} commented on {{title}} and {{count}} more books."
+    },
     "sentence": {
       "READ": "{{actor}}read {{title}}",
       "COMPLETED": "{{actor}}read {{title}}",

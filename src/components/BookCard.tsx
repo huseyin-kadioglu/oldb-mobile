@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, View } from 'react-native';
+import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { useRouter } from 'expo-router';
-import { useTranslation } from 'react-i18next';
 
 import { AppText, BookCover, ProgressBar } from '@/src/components/ui';
 import type { BookDto } from '@/src/domain/types';
@@ -31,7 +31,6 @@ export function BookCard({
   showProgress?: boolean;
   preferUserRating?: boolean;
 }) {
-  const { t } = useTranslation();
   const colors = useThemeColors();
   const router = useRouter();
   const height = Math.round(width * 1.5);
@@ -51,23 +50,29 @@ export function BookCard({
     >
       <BookCover uri={book.coverUrl} width={width} height={height} />
       {showProgress && pages > 0 ? <ProgressBar value={progress} compact /> : null}
-      <AppText variant="caption" numberOfLines={2} style={styles.title}>
+      <AppText numberOfLines={2} style={{ ...styles.title, color: colors.text }}>
         {book.title}
       </AppText>
       {!hideAuthor && book.authorName ? (
-        <AppText variant="caption" color={colors.textSecondary} numberOfLines={1} style={styles.author}>
+        <AppText numberOfLines={1} style={{ ...styles.author, color: colors.textSecondary }}>
           {book.authorName}
         </AppText>
       ) : null}
       {!hideRating && preferUserRating && userRating > 0 ? (
-        <AppText variant="caption" color={colors.accent}>
-          {t('discover.ratingValue', { rating: formatRating(userRating) })}
-        </AppText>
+        <View style={styles.rating}>
+          <FontAwesome name="star" size={8} color={colors.accent} />
+          <AppText style={{ ...styles.ratingText, color: colors.accent }}>
+            {formatRating(userRating)}
+          </AppText>
+        </View>
       ) : null}
       {!hideRating && !preferUserRating && rated ? (
-        <AppText variant="caption" color={colors.accent}>
-          {t('discover.ratingValue', { rating: formatRating(rating) })}
-        </AppText>
+        <View style={styles.rating}>
+          <FontAwesome name="star" size={8} color={colors.accent} />
+          <AppText style={{ ...styles.ratingText, color: colors.accent }}>
+            {formatRating(rating)}
+          </AppText>
+        </View>
       ) : null}
     </Pressable>
   );
@@ -75,14 +80,23 @@ export function BookCard({
 
 const styles = StyleSheet.create({
   cell: {
-    gap: 2,
+    gap: 1,
   },
   title: {
-    minHeight: 30,
-    lineHeight: 15,
+    fontSize: 11,
+    lineHeight: 13,
   },
   author: {
-    minHeight: 15,
-    lineHeight: 15,
+    fontSize: 10,
+    lineHeight: 12,
+  },
+  rating: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+  },
+  ratingText: {
+    fontSize: 10,
+    lineHeight: 12,
   },
 });

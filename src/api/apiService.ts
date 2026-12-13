@@ -17,6 +17,8 @@ import type {
   HomeFeed,
   LoginRequest,
   LoginResponse,
+  FeaturedBook,
+  GroupedActivityPage,
   ProfileShowcase,
   ProfileSummary,
   ReadCheckinHistory,
@@ -175,6 +177,20 @@ export async function getBadges(username: string): Promise<BadgeProgress[]> {
   );
 }
 
+export async function recordLoginDay(): Promise<{ loginStreak?: number }> {
+  return apiRequest('/profile/me/login-day', { method: 'POST', auth: true });
+}
+
+export async function clearFeaturedBadge(): Promise<void> {
+  await apiRequest('/profile/featured-badge', { method: 'DELETE', auth: true });
+}
+
+export async function getFollowingActivity(page = 0, size = 20): Promise<GroupedActivityPage> {
+  return apiRequest<GroupedActivityPage>(`/activity/following?page=${page}&size=${size}`, {
+    auth: true,
+  });
+}
+
 export async function setFeaturedBadge(badgeCode: string): Promise<unknown> {
   return apiRequest('/profile/featured-badge', {
     method: 'PUT',
@@ -200,6 +216,21 @@ export async function followUser(username: string): Promise<FollowStats> {
 export async function unfollowUser(username: string): Promise<FollowStats> {
   return apiRequest<FollowStats>(`/activity/follow/${encodeURIComponent(username)}`, {
     method: 'DELETE',
+    auth: true,
+  });
+}
+
+export async function getReadBooks(query?: string): Promise<FeaturedBook[]> {
+  const params = new URLSearchParams();
+  if (query?.trim()) params.set('q', query.trim());
+  const qs = params.toString();
+  return apiRequest<FeaturedBook[]>(`/profile/me/read-books${qs ? `?${qs}` : ''}`, { auth: true });
+}
+
+export async function saveFeaturedBooks(bookIds: number[]): Promise<FeaturedBook[]> {
+  return apiRequest<FeaturedBook[]>('/profile/me/featured', {
+    method: 'PUT',
+    body: { bookIds },
     auth: true,
   });
 }

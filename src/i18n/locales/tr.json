@@ -5,6 +5,7 @@
   "tabs": {
     "home": "Ana Sayfa",
     "discover": "Keşfet",
+    "activity": "Aktivite",
     "library": "Kütüphane",
     "profile": "Profil"
   },
@@ -65,10 +66,10 @@
     "editorChoice": "Editör seçimi",
     "ratingValue": "★ {{rating}}",
     "sort": {
-      "mostRead": "En çok okunan",
-      "highestRating": "En yüksek puan",
-      "mostFavorited": "En çok favori",
-      "newest": "Yeni eklenen",
+      "mostRead": "Popüler",
+      "highestRating": "En İyi",
+      "mostFavorited": "Favoriler",
+      "newest": "Yeni",
       "yearDesc": "Yeni yayın",
       "yearAsc": "Eski yayın",
       "titleAsc": "A–Z",
@@ -206,6 +207,13 @@
     "unfollow": "Takipten çık",
     "favorites": "Favoriler",
     "favoriteBooks": "Favori kitaplarım",
+    "chooseBadge": "Rozet seç",
+    "loginStreakDays": "{{count}} günlük giriş serisi",
+    "featuredEmpty": "Henüz okuduğun bir kitap yok.",
+    "featuredSearch": "Kitap veya yazar ara",
+    "featuredCount": "{{count}}/{{max}}",
+    "featuredLimit": "En fazla 4 kitap seçebilirsin.",
+    "moveEarlier": "Sırayı öne al",
     "overview": "Genel bakış",
     "books": "Kitaplar",
     "readingStats": "Okuma istatistikleri",
@@ -231,6 +239,27 @@
     "community": "Topluluk"
   },
   "activity": {
+    "today": "bugün",
+    "yesterday": "dün",
+    "daysAgo": "{{count}} gün önce",
+    "empty": "Takip ettiklerinden henüz bir hareket yok.",
+    "emptyFollowing": "Takip ettiğin kişilerin okuma hareketleri burada görünecek.",
+    "one": {
+      "LIKE": "{{name}}, {{title}} kitabını beğendi.",
+      "LIBRARY": "{{name}}, {{title}} kitabını kütüphanesine ekledi.",
+      "STARTED": "{{name}}, {{title}} kitabını okumaya başladı.",
+      "FINISHED": "{{name}}, {{title}} kitabını bitirdi.",
+      "RATED": "{{name}}, {{title}} kitabını puanladı.",
+      "COMMENTED": "{{name}}, {{title}} kitabını yorumladı."
+    },
+    "many": {
+      "LIKE": "{{name}}, {{title}} ve {{count}} kitabı daha beğendi.",
+      "LIBRARY": "{{name}}, {{title}} ve {{count}} kitabı daha kütüphanesine ekledi.",
+      "STARTED": "{{name}}, {{title}} ve {{count}} kitabı daha okumaya başladı.",
+      "FINISHED": "{{name}}, {{title}} ve {{count}} kitabı daha bitirdi.",
+      "RATED": "{{name}}, {{title}} ve {{count}} kitabı daha puanladı.",
+      "COMMENTED": "{{name}}, {{title}} ve {{count}} kitabı daha yorumladı."
+    },
     "sentence": {
       "READ": "{{actor}}{{title}} kitabını okudu",
       "COMPLETED": "{{actor}}{{title}} kitabını okudu",

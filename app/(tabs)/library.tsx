@@ -14,7 +14,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getProfileBookList, getProfileSummary } from '@/src/api/apiService';
 import { extractApiErrorMessage } from '@/src/api/client';
 import { BookCard } from '@/src/components/BookCard';
-import { CurrentlyReadingCard } from '@/src/components/CurrentlyReadingCard';
 import {
   AppText,
   EmptyState,
@@ -81,7 +80,6 @@ export default function LibraryScreen() {
 
   const [shelf, setShelf] = useState<LibraryShelfId>('library');
   const [shelves, setShelves] = useState<Partial<Record<LibraryShelfId, BookDto[]>>>({});
-  const [reading, setReading] = useState<BookDto[]>([]);
   const [ratings, setRatings] = useState<Record<number, number>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -126,7 +124,6 @@ export default function LibraryScreen() {
         dropped: uniqueBooks(Array.isArray(dropped) ? dropped : []),
         favorites: uniqueBooks(Array.isArray(favorites) ? favorites : []),
       };
-      setReading(readingBooks);
       setRatings(nextRatings);
       setShelves(next);
     } catch (e) {
@@ -160,7 +157,7 @@ export default function LibraryScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      {loading && books.length === 0 && reading.length === 0 ? (
+      {loading && books.length === 0 ? (
         <LoadingBlock />
       ) : (
         <FlatList
@@ -175,14 +172,6 @@ export default function LibraryScreen() {
           columnWrapperStyle={books.length > 0 ? styles.row : undefined}
           ListHeaderComponent={
             <View style={styles.header}>
-              {reading.map((book) => (
-                <CurrentlyReadingCard
-                  key={book.id}
-                  plain
-                  book={book}
-                  onPressBook={() => router.push(`/book/${book.id}`)}
-                />
-              ))}
               <View style={styles.categories}>
                 {CATEGORIES.map(({ id, icon }) => {
                   const selected = shelf === id;
@@ -259,8 +248,8 @@ const styles = StyleSheet.create({
     paddingTop: spacing.sm,
   },
   header: {
-    gap: spacing.md,
-    marginBottom: spacing.sm,
+    gap: spacing.sm,
+    marginBottom: spacing.xs,
   },
   categories: {
     flexDirection: 'row',

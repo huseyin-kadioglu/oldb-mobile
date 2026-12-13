@@ -287,7 +287,7 @@ export default function HomeScreen() {
               key={String(id)}
               chevron
               book={book}
-              onPressBook={() => router.push(`/book/${id}`)}
+              onPressBook={() => id != null && router.push(`/book/${id}`)}
               onUpdateProgress={() => setProgressBook(book)}
             />
           );

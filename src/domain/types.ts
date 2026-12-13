@@ -40,6 +40,13 @@ export function readingBookId(book: ContinueReadingBook): number | null {
   return id == null ? null : id;
 }
 
+export type FeaturedBook = {
+  id: number;
+  title?: string;
+  authorName?: string | null;
+  coverUrl?: string | null;
+};
+
 export type ProfileSummary = {
   profileName?: string;
   username?: string;
@@ -48,6 +55,7 @@ export type ProfileSummary = {
   location?: string | null;
   avatarUrl?: string | null;
   readingStreak?: number | null;
+  loginStreak?: number | null;
   yearlyBookGoal?: number | null;
   bookRead?: number | null;
   bookReadThisYear?: number | null;
@@ -57,6 +65,7 @@ export type ProfileSummary = {
   contributionPoint?: number | null;
   continueReading?: ContinueReadingBook[];
   favoriteBooks?: BookDto[];
+  featuredBooks?: FeaturedBook[];
   readList?: BookDto[];
   readBooks?: BookDto[];
   shoppingBooks?: BookDto[];
@@ -67,6 +76,7 @@ export type ProfileSummary = {
   recentActivity?: ProfileActivity[];
   challenges?: ProfileChallenge[];
   featuredBadge?: FeaturedBadge | null;
+  earnedBadges?: BadgeProgress[];
   earnedBadgeCount?: number | null;
   role?: string;
 };
@@ -141,6 +151,25 @@ export type BadgeProgress = {
   percent?: number;
   earned?: boolean;
   featured?: boolean;
+};
+
+export type GroupedActivity = {
+  id: string;
+  userId?: number;
+  username?: string;
+  avatarUrl?: string | null;
+  type: 'LIKE' | 'LIBRARY' | 'STARTED' | 'FINISHED' | 'RATED' | 'COMMENTED' | string;
+  occurredAt?: string;
+  bookCount?: number;
+  books?: FeaturedBook[];
+};
+
+export type GroupedActivityPage = {
+  items?: GroupedActivity[];
+  page?: number;
+  size?: number;
+  hasMore?: boolean;
+  followingAnyone?: boolean;
 };
 
 export type FollowStats = {

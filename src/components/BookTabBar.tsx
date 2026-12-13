@@ -9,11 +9,12 @@ import { useThemeColors } from '@/src/hooks/useThemeColors';
 
 const TABS: {
   href: Href;
-  icon: 'home' | 'search' | 'book' | 'user';
-  label: 'tabs.home' | 'tabs.discover' | 'tabs.library' | 'tabs.profile';
+  icon: 'home' | 'search' | 'newspaper-o' | 'book' | 'user';
+  label: 'tabs.home' | 'tabs.discover' | 'tabs.activity' | 'tabs.library' | 'tabs.profile';
 }[] = [
   { href: '/(tabs)', icon: 'home', label: 'tabs.home' },
   { href: '/(tabs)/discover', icon: 'search', label: 'tabs.discover' },
+  { href: '/(tabs)/activity', icon: 'newspaper-o', label: 'tabs.activity' },
   { href: '/(tabs)/library', icon: 'book', label: 'tabs.library' },
   { href: '/(tabs)/profile', icon: 'user', label: 'tabs.profile' },
 ];
@@ -46,7 +47,7 @@ export function BookTabBar() {
           }}
           style={({ pressed }) => [styles.item, { opacity: pressed ? 0.7 : 1 }]}
         >
-          <FontAwesome name={tab.icon} size={18} color={colors.tabInactive} />
+          <FontAwesome name={tab.icon} size={16} color={colors.tabInactive} />
           <AppText variant="caption" color={colors.tabInactive} numberOfLines={1}>
             {t(tab.label)}
           </AppText>

@@ -8,7 +8,7 @@ import React, {
 } from 'react';
 
 import { setUnauthorizedHandler } from '@/src/api/client';
-import { createAccount, loginAccount } from '@/src/api/apiService';
+import { createAccount, loginAccount, recordLoginDay } from '@/src/api/apiService';
 import type { LoginRequest, SessionUser, SignupRequest } from '@/src/domain/types';
 import {
   clearSession,
@@ -27,6 +27,8 @@ type AuthContextValue = {
 };
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
+
+let recordedLoginDay = '';
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<SessionUser | null>(null);
@@ -58,6 +60,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
     return () => setUnauthorizedHandler(null);
   }, []);
+
+  useEffect(() => {
+    if (!user?.token) return;
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    if (recordedLoginDay === today) return;
+    recordedLoginDay = today;
+    recordLoginDay().catch(() => {
+      recordedLoginDay = '';
+    });
+  }, [user?.token]);
 
   const signIn = useCallback(async (payload: LoginRequest) => {
     const response = await loginAccount(payload);

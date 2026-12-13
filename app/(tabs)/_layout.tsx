@@ -80,6 +80,15 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
+        name="activity"
+        options={{
+          title: t('tabs.activity'),
+          tabBarIcon: ({ color }) => (
+            <TabIcon name="newspaper-o" color={String(color)} />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="library"
         options={{
           title: t('tabs.library'),

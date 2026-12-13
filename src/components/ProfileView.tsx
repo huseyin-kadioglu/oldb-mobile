@@ -6,6 +6,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
@@ -31,6 +32,7 @@ import { extractApiErrorMessage } from '@/src/api/client';
 import { resolveMediaUrl } from '@/src/api/config';
 import { ActivitySentence } from '@/src/components/ActivitySentence';
 import { CurrentlyReadingCard } from '@/src/components/CurrentlyReadingCard';
+import { FeaturedBooksSheet } from '@/src/components/FeaturedBooksSheet';
 import { ProgressModal } from '@/src/components/ProgressModal';
 import {
   AppText,
@@ -48,7 +50,7 @@ import {
   activityFeed,
 } from '@/src/domain/profileLists';
 import { mondayWeek, weekdayLetters } from '@/src/domain/week';
-import { readingBookId, type BookDto, type ContinueReadingBook } from '@/src/domain/types';
+import { readingBookId, type BookDto, type ContinueReadingBook, type FeaturedBook } from '@/src/domain/types';
 import type {
   FollowStats,
   ProfileActivity,
@@ -56,6 +58,7 @@ import type {
   ProfileSummary,
   ReadCheckinHistory,
 } from '@/src/domain/types';
+import { useReduceMotion } from '@/src/hooks/useReduceMotion';
 import { useThemeColors } from '@/src/hooks/useThemeColors';
 import i18n from '@/src/i18n';
 import { radii, spacing } from '@/src/theme';
@@ -109,11 +112,21 @@ export function ProfileView({ username }: { username?: string }) {
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [shelfFavorites, setShelfFavorites] = useState<BookDto[] | null>(null);
   const [section, setSection] = useState<'overview' | 'books' | 'reviews' | 'activity'>('overview');
+  const [featured, setFeatured] = useState<FeaturedBook[]>([]);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const reduceMotion = useReduceMotion();
+  const { width: windowWidth } = useWindowDimensions();
+  const slot = Math.floor((windowWidth - spacing.screen * 2 - spacing.sm * 3) / 4);
+  const slotHeight = Math.round(slot * 1.5);
   const avatarSource = profile?.avatarUrl || (own ? user?.avatarUrl : null);
 
   useEffect(() => {
     setAvatarFailed(false);
   }, [avatarSource]);
+
+  useEffect(() => {
+    setFeatured(profile?.featuredBooks ?? []);
+  }, [profile]);
 
   const load = useCallback(async () => {
     const handle = own ? user?.username : username;
@@ -248,7 +261,6 @@ export function ProfileView({ username }: { username?: string }) {
   const week = mondayWeek();
   const letters = weekdayLetters(i18n.language);
   const favorites = shelfFavorites ?? uniqueBooks(profile?.favoriteBooks ?? []);
-  const featured = favorites.slice(0, 4);
   const quoteShowcase = showcases.find((item) => item.quote?.trim()) ?? showcases[0];
   const reviewList = reviewsByDate(profile?.reviews ?? []);
   const historyList = finishedActivities(profile?.recentActivity ?? []);
@@ -312,11 +324,10 @@ export function ProfileView({ username }: { username?: string }) {
               setGoal(profile?.yearlyBookGoal != null ? String(profile.yearlyBookGoal) : '');
               setEditing(true);
             }}
-            style={[styles.editButton, { borderColor: colors.primary }]}
+            accessibilityLabel={t('profile.edit')}
+            style={[styles.editIcon, { borderColor: colors.border }]}
           >
-            <AppText variant="caption" color={colors.primary}>
-              {t('profile.edit')}
-            </AppText>
+            <FontAwesome name="pencil" size={13} color={colors.textSecondary} />
           </Pressable>
         ) : isAuthenticated ? (
           <Pressable
@@ -447,49 +458,56 @@ export function ProfileView({ username }: { username?: string }) {
               <AppText variant="caption" color={colors.primary}>{t('profile.addQuote')}</AppText>
             </Pressable>
           ) : null}
-          <View style={styles.rowBetween}>
-            <AppText variant="sectionTitle">{t('profile.favoriteBooks')}</AppText>
-            {favorites.length > 0 ? (
-              <Pressable onPress={() => setSection('books')} hitSlop={8} style={styles.seeAll}>
-                <AppText variant="caption" color={colors.primary}>{t('home.seeAll')}</AppText>
-                <FontAwesome name="chevron-right" size={10} color={colors.primary} />
-              </Pressable>
-            ) : null}
-          </View>
-          <View style={styles.coverRow}>
-            {featured.map((book) => (
-              <Pressable
-                key={book.id}
-                onPress={() => router.push(`/book/${book.id}`)}
-                style={styles.coverSlot}
-              >
-                <BookCover uri={book.coverUrl} width={64} height={96} />
-              </Pressable>
-            ))}
-            {own && featured.length < 4 ? (
-              <Pressable
-                onPress={async () => {
-                  if (
-                    favorites.length > 0 &&
-                    !showcases.some((item) => item.type === 'FAVORITE_BOOKS') &&
-                    showcases.length < (profile?.showcaseLimit ?? 1)
-                  ) {
-                    await createShowcase({
-                      type: 'FAVORITE_BOOKS',
-                      title: t('profile.favorites'),
-                      bookIds: favorites.slice(0, 8).map((book) => book.id),
-                    });
-                    load();
-                    return;
-                  }
-                  router.push('/(tabs)/library');
-                }}
-                style={[styles.addSlot, { borderColor: colors.border }]}
-              >
-                <AppText variant="sectionTitle" color={colors.textMuted}>+</AppText>
-              </Pressable>
-            ) : null}
-          </View>
+          {own || featured.length > 0 ? (
+            <View style={styles.block}>
+              <View style={styles.rowBetween}>
+                <AppText variant="sectionTitle">{t('profile.favoriteBooks')}</AppText>
+                {own ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={t('profile.edit')}
+                    onPress={() => setPickerOpen(true)}
+                    hitSlop={8}
+                    style={styles.iconHit}
+                  >
+                    <FontAwesome name="pencil" size={14} color={colors.textSecondary} />
+                  </Pressable>
+                ) : null}
+              </View>
+              <View style={styles.coverRow}>
+                {(own ? Array.from({ length: 4 }, (_, index) => featured[index] ?? null) : featured).map(
+                  (book, index) =>
+                    book ? (
+                      <Pressable
+                        key={book.id}
+                        accessibilityRole="button"
+                        accessibilityLabel={book.title}
+                        onPress={() => router.push(`/book/${book.id}`)}
+                        style={({ pressed }) => [
+                          styles.coverShadow,
+                          { transform: [{ scale: pressed && !reduceMotion ? 0.97 : 1 }] },
+                        ]}
+                      >
+                        <BookCover uri={book.coverUrl} width={slot} height={slotHeight} />
+                      </Pressable>
+                    ) : (
+                      <Pressable
+                        key={`empty-${index}`}
+                        accessibilityRole="button"
+                        accessibilityLabel={t('profile.edit')}
+                        onPress={() => setPickerOpen(true)}
+                        style={[
+                          styles.placeholder,
+                          { width: slot, height: slotHeight, borderColor: colors.border },
+                        ]}
+                      >
+                        <AppText color={colors.textMuted}>+</AppText>
+                      </Pressable>
+                    )
+                )}
+              </View>
+            </View>
+          ) : null}
           {own && editing
             ? showcases.map((item) => (
                 <Pressable
@@ -667,6 +685,16 @@ export function ProfileView({ username }: { username?: string }) {
         onClose={() => setProgressBook(null)}
         onSaved={load}
       />
+      <FeaturedBooksSheet
+        visible={pickerOpen}
+        selected={featured}
+        onClose={() => setPickerOpen(false)}
+        onSaved={(books) => {
+          setFeatured(books);
+          setProfile((current) => (current ? { ...current, featuredBooks: books } : current));
+          setPickerOpen(false);
+        }}
+      />
 
       {quoteOpen ? (
         <View style={styles.block}>
@@ -842,7 +870,7 @@ const styles = StyleSheet.create({
   padded: {
     paddingHorizontal: spacing.screen,
     paddingTop: spacing.sm,
-    gap: spacing.md,
+    gap: spacing.sm,
     paddingBottom: spacing.xl,
   },
   editButton: {
@@ -877,12 +905,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: spacing.sm,
   },
-  coverSlot: {
-    width: 64,
+  coverShadow: {
+    shadowColor: '#1A140C',
+    shadowOpacity: 0.28,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 3,
   },
-  addSlot: {
-    width: 64,
-    height: 96,
+  placeholder: {
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radii.sm,
     alignItems: 'center',
@@ -964,18 +994,27 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: spacing.xs,
   },
+  editIcon: {
+    width: 32,
+    height: 32,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radii.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
   avatar: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
   },
   avatarImage: {
-    width: 64,
-    height: 64,
+    width: 56,
+    height: 56,
   },
   stats: {
     flexDirection: 'row',

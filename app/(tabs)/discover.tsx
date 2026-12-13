@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { Image } from 'expo-image';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
+import type { ComponentProps } from 'react';
 import { BlurTargetView, BlurView } from 'expo-blur';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
@@ -30,18 +31,14 @@ import type { BookDto, SearchSuggestions } from '@/src/domain/types';
 import { useReduceMotion } from '@/src/hooks/useReduceMotion';
 import { useThemeColors } from '@/src/hooks/useThemeColors';
 import { coverWidthFor } from '@/src/storage/gridColumns';
-import { radii, spacing, typography } from '@/src/theme';
+import { palette, radii, spacing, typography } from '@/src/theme';
 
 const SORTS = [
-  'mostRead',
-  'highestRating',
-  'mostFavorited',
-  'newest',
-  'yearDesc',
-  'yearAsc',
-  'titleAsc',
-  'titleDesc',
-] as const;
+  { id: 'mostRead', icon: 'line-chart' },
+  { id: 'highestRating', icon: 'star-o' },
+  { id: 'mostFavorited', icon: 'heart-o' },
+  { id: 'newest', icon: 'clock-o' },
+] as const satisfies readonly { id: string; icon: ComponentProps<typeof FontAwesome>['name'] }[];
 
 const RATINGS = ['', '3', '4'] as const;
 const LANGS = ['', 'tur', 'eng'] as const;
@@ -59,7 +56,7 @@ export default function DiscoverScreen() {
 
   const [query, setQuery] = useState('');
   const [debounced, setDebounced] = useState('');
-  const [sort, setSort] = useState<(typeof SORTS)[number]>('mostRead');
+  const [sort, setSort] = useState<(typeof SORTS)[number]['id']>('mostRead');
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [genre, setGenre] = useState('');
   const [authorName, setAuthorName] = useState('');
@@ -276,34 +273,58 @@ export default function DiscoverScreen() {
         pointerEvents={searchOpen ? 'none' : 'auto'}
         style={{ flex: 1 }}
       >
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.chipScroll}
-        contentContainerStyle={styles.chips}
-        keyboardShouldPersistTaps="handled"
-      >
-        {SORTS.map((id) => (
-          <Pressable
-            key={id}
-            onPress={() => setSort(id)}
-            hitSlop={6}
-            style={[styles.chip, chip(sort === id)]}
-          >
-            <AppText
-              variant="caption"
-              color={sort === id ? colors.primary : colors.text}
+      <View style={styles.sortRow}>
+        {SORTS.map((item) => {
+          const selected = sort === item.id;
+          return (
+            <Pressable
+              key={item.id}
+              accessibilityRole="button"
+              accessibilityState={{ selected }}
+              onPress={() => setSort(item.id)}
+              style={[
+                styles.sortButton,
+                {
+                  borderColor: selected ? colors.accent : colors.border,
+                  backgroundColor: selected ? colors.accent : 'transparent',
+                },
+              ]}
             >
-              {t(`discover.sort.${id}`)}
-            </AppText>
-          </Pressable>
-        ))}
-        <Pressable onPress={() => setFiltersOpen((open) => !open)} hitSlop={6} style={[styles.chip, chip(filtersOpen)]}>
-          <AppText variant="caption" color={filtersOpen ? colors.primary : colors.text}>
-            {t('discover.filters')}
-          </AppText>
+              <FontAwesome
+                name={item.icon}
+                size={12}
+                color={selected ? palette.darkBrown : colors.textSecondary}
+              />
+              <AppText
+                variant="caption"
+                numberOfLines={1}
+                style={styles.sortLabel}
+                color={selected ? palette.darkBrown : colors.text}
+              >
+                {t(`discover.sort.${item.id}`)}
+              </AppText>
+            </Pressable>
+          );
+        })}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('discover.filters')}
+          onPress={() => setFiltersOpen((open) => !open)}
+          style={[
+            styles.filterButton,
+            {
+              borderColor: filtersOpen ? colors.accent : colors.border,
+              backgroundColor: filtersOpen ? colors.accent : 'transparent',
+            },
+          ]}
+        >
+          <FontAwesome
+            name="sliders"
+            size={14}
+            color={filtersOpen ? palette.darkBrown : colors.textSecondary}
+          />
         </Pressable>
-      </ScrollView>
+      </View>
 
       <Modal
         visible={filtersOpen}
@@ -550,6 +571,37 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     fontSize: typography.body.fontSize,
+  },
+  sortRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.screen,
+    marginBottom: spacing.sm,
+  },
+  sortButton: {
+    flex: 1,
+    minHeight: 44,
+    minWidth: 0,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radii.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+    paddingHorizontal: 4,
+    paddingVertical: spacing.xs,
+  },
+  sortLabel: {
+    fontSize: 11,
+    lineHeight: 14,
+  },
+  filterButton: {
+    width: 40,
+    minHeight: 44,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radii.md,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   chipScroll: {
     flexGrow: 0,
