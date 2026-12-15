@@ -6,17 +6,21 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { Image } from 'expo-image';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
 import {
+  createReport,
   deleteComment,
   getComments,
   saveComment,
   toggleCommentLike,
 } from '@/src/api/apiService';
 import { extractApiErrorMessage } from '@/src/api/client';
+import { resolveMediaUrl } from '@/src/api/config';
 import { AppText } from '@/src/components/ui';
+import { ReportActionSheet, type ReportReasonCode } from '@/src/components/ReportActionSheet';
 import type { BookComment } from '@/src/domain/types';
 import { useThemeColors } from '@/src/hooks/useThemeColors';
 import { radii, spacing, typography } from '@/src/theme';
@@ -69,6 +73,7 @@ export function BookComments({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [composerOpen, setComposerOpen] = useState(false);
+  const [reportCommentId, setReportCommentId] = useState<number | null>(null);
   const inputRef = useRef<{ focus: () => void } | null>(null);
   const anchorRef = useRef<{
     measureInWindow: (callback: (x: number, y: number, width: number, height: number) => void) => void;
@@ -249,6 +254,7 @@ export function BookComments({
           const own = viewerUsername != null && comment.username === viewerUsername;
           const hidden = comment.spoiler && !revealed[comment.id] && !own;
           const label = comment.profileName || comment.username || '?';
+          const avatar = resolveMediaUrl(comment.avatarUrl);
           return (
             <View
               key={comment.id}
@@ -268,10 +274,14 @@ export function BookComments({
                 }
               >
                 <View style={[styles.avatar, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}>
-                  <AppText variant="caption">{label.slice(0, 1).toUpperCase()}</AppText>
+                  {avatar ? (
+                    <Image source={{ uri: avatar }} style={styles.avatarImage} contentFit="cover" />
+                  ) : (
+                    <AppText variant="caption">{label.slice(0, 1).toUpperCase()}</AppText>
+                  )}
                 </View>
                 <View style={styles.commentMeta}>
-                  <AppText numberOfLines={1}>{label}</AppText>
+                  <AppText numberOfLines={1}>{comment.username || label}</AppText>
                   {(comment.rating ?? 0) > 0 ? (
                     <AppText variant="caption" color={colors.accent}>
                       {t('discover.ratingValue', { rating: comment.rating })}
@@ -325,6 +335,16 @@ export function BookComments({
                     </AppText>
                   </View>
                 )}
+                {enabled && !own ? (
+                  <Pressable
+                    onPress={() => setReportCommentId(comment.id)}
+                    style={styles.textAction}
+                  >
+                    <AppText variant="caption" color={colors.textSecondary}>
+                      {t('report.reportComment')}
+                    </AppText>
+                  </Pressable>
+                ) : null}
                 {own ? (
                   <View style={styles.ownActions}>
                     <Pressable onPress={() => beginEdit(comment)} style={styles.textAction}>
@@ -360,6 +380,26 @@ export function BookComments({
           );
         })
       )}
+      <ReportActionSheet
+        visible={reportCommentId != null}
+        title={t('report.reportComment')}
+        onClose={() => setReportCommentId(null)}
+        onSelectReason={async (reason: ReportReasonCode) => {
+          if (reportCommentId == null) return;
+          const id = reportCommentId;
+          setReportCommentId(null);
+          setError(null);
+          try {
+            await createReport({
+              targetType: 'COMMENT',
+              targetId: id,
+              reason,
+            });
+          } catch (e) {
+            setError(extractApiErrorMessage(e, t('common.error')));
+          }
+        }}
+      />
     </View>
   );
 }
@@ -448,6 +488,11 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  avatarImage: {
+    width: 36,
+    height: 36,
   },
   commentMeta: {
     flex: 1,

@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
+import { Image } from 'expo-image';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
@@ -21,6 +22,7 @@ import {
   toggleShelfStatus,
 } from '@/src/api/apiService';
 import { extractApiErrorMessage } from '@/src/api/client';
+import { resolveMediaUrl } from '@/src/api/config';
 import { BookCard } from '@/src/components/BookCard';
 import { BookTabBar } from '@/src/components/BookTabBar';
 import { BookComments, revealScroller } from '@/src/components/BookComments';
@@ -28,7 +30,7 @@ import { ProgressModal } from '@/src/components/ProgressModal';
 import { AppText, BookCover, LoadingBlock, SecondaryButton } from '@/src/components/ui';
 import { useAuth } from '@/src/context/AuthContext';
 import { BookActivityStatus } from '@/src/domain/statuses';
-import type { BookDto, ContinueReadingBook } from '@/src/domain/types';
+import type { BookDto, ContinueReadingBook, UserDiscovery } from '@/src/domain/types';
 import { useReduceMotion } from '@/src/hooks/useReduceMotion';
 import { useThemeColors } from '@/src/hooks/useThemeColors';
 import i18n from '@/src/i18n';
@@ -67,6 +69,7 @@ export default function BookDetailScreen() {
   const [book, setBook] = useState<BookDto | null>(null);
   const [others, setOthers] = useState<BookDto[]>([]);
   const [similar, setSimilar] = useState<BookDto[]>([]);
+  const [readers, setReaders] = useState<UserDiscovery[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [progressBook, setProgressBook] = useState<ContinueReadingBook | null>(null);
@@ -80,6 +83,7 @@ export default function BookDetailScreen() {
     setBook(null);
     setOthers([]);
     setSimilar([]);
+    setReaders([]);
     setViewerRating(0);
     setDescriptionOpen(false);
     setError(null);
@@ -109,6 +113,7 @@ export default function BookDetailScreen() {
         (item) => item.id !== next.id
       );
       setOthers(authorBooks);
+      setReaders(social?.readers ?? []);
       const genre = firstGenre(next.genres);
       if (genre) {
         const page = await getDiscoverBooks({
@@ -421,6 +426,67 @@ export default function BookDetailScreen() {
         ) : null}
       </View>
 
+      {readers.length > 0 ? (
+        <View style={styles.readersBlock}>
+          <View style={styles.readersHead}>
+            <AppText style={styles.readersTitle}>{t('discovery.bookReaders')}</AppText>
+            <Pressable
+              onPress={() =>
+                router.push({ pathname: '/book-readers/[id]', params: { id: String(book.id) } })
+              }
+              hitSlop={8}
+              style={styles.seeAll}
+            >
+              <AppText variant="caption" color={colors.textSecondary}>
+                {t('discovery.seeAll')}
+              </AppText>
+              <FontAwesome name="chevron-right" size={10} color={colors.textMuted} />
+            </Pressable>
+          </View>
+          <View style={styles.readersRow}>
+            {readers.slice(0, 6).map((reader) => {
+              const label = reader.profileName || reader.username || '?';
+              const avatar = resolveMediaUrl(reader.avatarUrl);
+              return (
+                <Pressable
+                  key={String(reader.userId ?? reader.username)}
+                  onPress={() =>
+                    reader.username &&
+                    router.push({
+                      pathname: '/user/[username]',
+                      params: { username: reader.username },
+                    })
+                  }
+                  style={styles.readerItem}
+                >
+                  <View
+                    style={[
+                      styles.readerAvatar,
+                      { backgroundColor: colors.surface, borderColor: colors.border },
+                    ]}
+                  >
+                    {avatar ? (
+                      <Image
+                        source={{ uri: avatar }}
+                        style={styles.readerAvatarImage}
+                        contentFit="cover"
+                      />
+                    ) : (
+                      <AppText style={styles.readerInitial}>
+                        {label.trim().charAt(0).toUpperCase()}
+                      </AppText>
+                    )}
+                  </View>
+                  <AppText variant="caption" color={colors.textSecondary} numberOfLines={1}>
+                    {reader.username || label}
+                  </AppText>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      ) : null}
+
       <BookComments
         targetId={book.id}
         viewerUsername={user?.username}
@@ -586,5 +652,52 @@ const styles = StyleSheet.create({
   },
   rail: {
     gap: spacing.sm,
+  },
+  readersBlock: {
+    gap: spacing.sm,
+  },
+  readersHead: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  readersTitle: {
+    fontFamily: 'Georgia',
+    fontSize: 17,
+    fontWeight: '600',
+  },
+  seeAll: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    minHeight: 28,
+  },
+  readersRow: {
+    flexDirection: 'row',
+    gap: spacing.s12,
+  },
+  readerItem: {
+    width: 56,
+    alignItems: 'center',
+    gap: 4,
+  },
+  readerAvatar: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  readerAvatarImage: {
+    width: 44,
+    height: 44,
+  },
+  readerInitial: {
+    fontFamily: 'Georgia',
+    fontSize: 15,
+    fontWeight: '600',
   },
 });

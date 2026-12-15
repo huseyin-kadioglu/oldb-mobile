@@ -71,9 +71,13 @@ function RootNavigator() {
         <Stack.Screen name="settings/language" options={{ title: '', presentation: 'card' }} />
         <Stack.Screen name="settings/login-methods" options={{ title: '', presentation: 'card' }} />
         <Stack.Screen name="settings/delete-account" options={{ title: '', presentation: 'card' }} />
+        <Stack.Screen name="settings/blocked-users" options={{ title: '', presentation: 'card' }} />
         <Stack.Screen name="(auth)/forgot-password" options={{ headerShown: false }} />
         <Stack.Screen name="(auth)/reset-password" options={{ headerShown: false }} />
         <Stack.Screen name="user/[username]" options={{ title: '', presentation: 'card' }} />
+        <Stack.Screen name="find-readers" options={{ title: '', presentation: 'card' }} />
+        <Stack.Screen name="connections/[username]" options={{ title: '', presentation: 'card' }} />
+        <Stack.Screen name="book-readers/[id]" options={{ title: '', presentation: 'card' }} />
         <Stack.Screen name="notifications" options={{ title: '', presentation: 'card' }} />
         <Stack.Screen name="reviews/[username]" options={{ title: '', presentation: 'card' }} />
         <Stack.Screen name="history/[username]" options={{ title: '', presentation: 'card' }} />

@@ -40,6 +40,31 @@ function SettingsButton() {
   );
 }
 
+function FindReadersButton() {
+  const { t } = useTranslation();
+  const colors = useThemeColors();
+  const router = useRouter();
+  const { isAuthenticated } = useAuth();
+  if (!isAuthenticated) return null;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={t('discovery.findReaders')}
+      onPress={() => router.push('/find-readers')}
+      hitSlop={8}
+      style={({ pressed }) => ({
+        minWidth: 44,
+        minHeight: 44,
+        alignItems: 'center',
+        justifyContent: 'center',
+        opacity: pressed ? 0.7 : 1,
+      })}
+    >
+      <FontAwesome name="user-plus" size={17} color={colors.textSecondary} />
+    </Pressable>
+  );
+}
+
 export default function TabLayout() {
   const { t } = useTranslation();
   const colors = useThemeColors();
@@ -83,6 +108,7 @@ export default function TabLayout() {
         name="activity"
         options={{
           title: t('tabs.activity'),
+          headerRight: () => <FindReadersButton />,
           tabBarIcon: ({ color }) => (
             <TabIcon name="newspaper-o" color={String(color)} />
           ),

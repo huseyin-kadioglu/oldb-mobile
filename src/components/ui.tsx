@@ -290,7 +290,9 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   progressTrack: {
-    height: 6,
+    width: '100%',
+    alignSelf: 'stretch',
+    height: 5,
     borderRadius: 999,
     overflow: 'hidden',
   },

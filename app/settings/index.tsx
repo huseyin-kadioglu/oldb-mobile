@@ -14,7 +14,12 @@ import { useTranslation } from 'react-i18next';
 import { getAccountSettings } from '@/src/api/apiService';
 import { API_BASE_URL } from '@/src/api/config';
 import { AppText } from '@/src/components/ui';
-import { PRIVACY_URL, SUPPORT_URL, TERMS_URL } from '@/src/config/appLinks';
+import {
+  COMMUNITY_GUIDELINES_URL,
+  PRIVACY_URL,
+  SUPPORT_URL,
+  TERMS_URL,
+} from '@/src/config/appLinks';
 import { useAuth } from '@/src/context/AuthContext';
 import { useThemeColors } from '@/src/hooks/useThemeColors';
 import { spacing } from '@/src/theme';
@@ -156,6 +161,11 @@ export default function SettingsScreen() {
           label={t('settings.language')}
           onPress={() => router.push('/settings/language')}
         />
+        <SettingsRow
+          icon="ban"
+          label={t('settings.blockedUsers')}
+          onPress={() => router.push('/settings/blocked-users')}
+        />
       </Section>
 
       <Section title={t('settings.sectionSupport')}>
@@ -168,6 +178,11 @@ export default function SettingsScreen() {
           icon="file-text-o"
           label={t('settings.terms')}
           onPress={() => Linking.openURL(TERMS_URL)}
+        />
+        <SettingsRow
+          icon="book"
+          label={t('settings.communityGuidelines')}
+          onPress={() => Linking.openURL(COMMUNITY_GUIDELINES_URL)}
         />
         <SettingsRow
           icon="commenting-o"

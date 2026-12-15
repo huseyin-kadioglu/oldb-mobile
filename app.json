@@ -10,7 +10,10 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.oldb.mobile",
-      "usesAppleSignIn": true
+      "usesAppleSignIn": true,
+      "associatedDomains": [
+        "applinks:api.example.com"
+      ]
     },
     "android": {
       "softwareKeyboardLayoutMode": "resize",

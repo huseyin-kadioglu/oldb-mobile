@@ -9,7 +9,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getFollowingActivity } from '@/src/api/apiService';
 import { extractApiErrorMessage } from '@/src/api/client';
 import { resolveMediaUrl } from '@/src/api/config';
-import { AppText, BookCover, EmptyState, LoadingBlock, SecondaryButton } from '@/src/components/ui';
+import {
+  AppText,
+  BookCover,
+  EmptyState,
+  LoadingBlock,
+  PrimaryButton,
+  SecondaryButton,
+} from '@/src/components/ui';
 import type { FeaturedBook, GroupedActivity } from '@/src/domain/types';
 import i18n from '@/src/i18n';
 import { useReduceMotion } from '@/src/hooks/useReduceMotion';
@@ -108,17 +115,38 @@ export default function ActivityScreen() {
           }}
           onEndReachedThreshold={0.4}
           ListEmptyComponent={
-            <View style={{ gap: spacing.sm }}>
-              <EmptyState
-                message={
-                  error
-                    ? error
-                    : followingAnyone
-                      ? t('activity.empty')
-                      : t('activity.emptyFollowing')
-                }
-              />
-              {error ? <SecondaryButton label={t('common.retry')} onPress={() => load(0, true)} /> : null}
+            <View style={styles.emptyWrap}>
+              {error ? (
+                <>
+                  <EmptyState message={error} />
+                  <SecondaryButton label={t('common.retry')} onPress={() => load(0, true)} />
+                </>
+              ) : followingAnyone ? (
+                <EmptyState message={t('activity.empty')} />
+              ) : (
+                <View style={styles.emptyDiscover}>
+                  <View
+                    style={[
+                      styles.emptyIcon,
+                      { backgroundColor: colors.surface, borderColor: colors.border },
+                    ]}
+                  >
+                    <FontAwesome name="users" size={28} color={colors.textMuted} />
+                  </View>
+                  <AppText style={styles.emptyTitle}>{t('discovery.emptyTitle')}</AppText>
+                  <AppText
+                    variant="caption"
+                    color={colors.textSecondary}
+                    style={styles.emptyBody}
+                  >
+                    {t('discovery.emptyBody')}
+                  </AppText>
+                  <PrimaryButton
+                    label={t('discovery.findReaders')}
+                    onPress={() => router.push('/find-readers')}
+                  />
+                </View>
+              )}
             </View>
           }
           ListFooterComponent={
@@ -251,6 +279,37 @@ function BookSheet({
 }
 
 const styles = StyleSheet.create({
+  emptyWrap: {
+    paddingTop: spacing.xl,
+    gap: spacing.md,
+    alignItems: 'stretch',
+  },
+  emptyDiscover: {
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.lg,
+  },
+  emptyIcon: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.xs,
+  },
+  emptyTitle: {
+    fontFamily: 'Georgia',
+    fontSize: 20,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  emptyBody: {
+    textAlign: 'center',
+    lineHeight: 18,
+    marginBottom: spacing.sm,
+  },
   top: {
     flexDirection: 'row',
     alignItems: 'flex-start',

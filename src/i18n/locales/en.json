@@ -237,6 +237,12 @@
     "statsBooks": "Read",
     "statsPages": "Pages",
     "statsStreak": "Streak",
+    "libraryBooks": "Library",
+    "yearlyGoalHeading": "{{year}} goal",
+    "goalPercent": "{{value}}%",
+    "goalBooks": "books",
+    "noYearlyGoal": "No yearly goal yet.",
+    "streakDays": "{{count}} days",
     "guestHint": "Sign in to see your profile and shelves.",
     "edit": "Edit profile",
     "username": "Username",
@@ -253,21 +259,21 @@
     "followingState": "Following",
     "unfollow": "Unfollow",
     "favorites": "Favorites",
-    "favoriteBooks": "My favorite books",
+    "favoriteBooks": "Featured",
     "chooseBadge": "Choose badge",
     "loginStreakDays": "{{count}}-day login streak",
-    "featuredEmpty": "You have not finished a book yet.",
+    "featuredEmpty": "No featured books yet.",
     "featuredSearch": "Search books or authors",
     "featuredCount": "{{count}}/{{max}}",
     "featuredLimit": "You can choose up to 4 books.",
     "moveEarlier": "Move earlier",
-    "overview": "Overview",
-    "books": "Books",
-    "readingStats": "Reading statistics",
-    "reading": "Currently reading",
+    "overview": "Summary",
+    "books": "Shelves",
+    "readingStats": "Reading",
+    "reading": "Reading",
     "history": "Reading history",
     "activity": "Recent activity",
-    "activityTab": "Activity",
+    "activityTab": "Feed",
     "seeAll": "All",
     "reviews": "Reviews",
     "reviewsEmpty": "No reviews yet.",
@@ -283,7 +289,21 @@
     "thisYear": "This year",
     "pages": "Pages",
     "noBio": "No biography yet.",
-    "community": "Community"
+    "community": "Community",
+    "booksEmpty": "No books on shelves yet.",
+    "shelfEmpty": "This shelf is empty."
+  },
+  "discovery": {
+    "findReaders": "Find readers",
+    "searchPlaceholder": "Username or display name",
+    "searchHint": "Type at least two characters.",
+    "noResults": "No matching readers found.",
+    "emptyTitle": "Build your reading circle.",
+    "emptyBody": "See books and reviews from readers you follow here.",
+    "bookReaders": "Readers of this book",
+    "seeAll": "See all",
+    "readersEmpty": "No accessible profiles have read this book yet.",
+    "listEmpty": "This list is empty."
   },
   "activity": {
     "today": "today",
@@ -366,6 +386,9 @@
     "providerApple": "Apple",
     "privacy": "Privacy Policy",
     "terms": "Terms of Use",
+    "communityGuidelines": "Community guidelines",
+    "blockedUsers": "Blocked users",
+    "blockedEmpty": "No blocked users.",
     "contact": "Contact us",
     "deleteAccount": "Delete my account",
     "deleteHeadline": "Permanently delete your account",
@@ -391,6 +414,26 @@
     "cancel": "Cancel",
     "error": "Something went wrong.",
     "save": "Save",
-    "done": "Done"
+    "done": "Done",
+    "more": "More"
+  },
+  "report": {
+    "title": "Report",
+    "hint": "Choose a reason. Your identity stays hidden from them.",
+    "reportUser": "Report user",
+    "reportComment": "Report comment",
+    "unavailable": "Unable to submit a report right now.",
+    "submitted": "Report received.",
+    "reasons": {
+      "ABUSE": "Insult or harassment",
+      "SPAM": "Spam",
+      "INAPPROPRIATE": "Inappropriate content",
+      "UNMARKED_SPOILER": "Unmarked spoiler",
+      "OTHER": "Other"
+    }
+  },
+  "block": {
+    "block": "Block user",
+    "unblock": "Unblock"
   }
 }

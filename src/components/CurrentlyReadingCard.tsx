@@ -28,8 +28,9 @@ export function CurrentlyReadingCard({ book, onPress, chevron }: Props) {
       style={({ pressed }) => [
         styles.card,
         {
-          backgroundColor: colors.surfaceElevated,
-          opacity: pressed ? 0.78 : 1,
+          backgroundColor: colors.surface,
+          borderColor: colors.border,
+          opacity: pressed ? 0.82 : 1,
         },
       ]}
     >
@@ -75,6 +76,7 @@ export function CurrentlyReadingCard({ book, onPress, chevron }: Props) {
 const styles = StyleSheet.create({
   card: {
     borderRadius: radii.md,
+    borderWidth: StyleSheet.hairlineWidth,
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.s12,
     flexDirection: 'row',
@@ -87,8 +89,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   title: {
-    fontSize: 14,
-    lineHeight: 18,
+    fontFamily: 'Georgia',
+    fontSize: 15,
+    lineHeight: 19,
     fontWeight: '600',
   },
   author: {

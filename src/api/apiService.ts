@@ -27,6 +27,7 @@ import type {
   SignupRequest,
   SocialLoginRequest,
   UserActivityPayload,
+  UserDiscovery,
   YearPage,
 } from '@/src/domain/types';
 
@@ -277,6 +278,37 @@ export async function unfollowUser(username: string): Promise<FollowStats> {
   });
 }
 
+export async function searchUsers(query: string, limit = 20): Promise<UserDiscovery[]> {
+  const params = new URLSearchParams({
+    q: query.trim(),
+    limit: String(limit),
+  });
+  return apiRequest<UserDiscovery[]>(`/users/search?${params}`, { auth: true });
+}
+
+export async function getFollowers(username: string, limit = 40): Promise<UserDiscovery[]> {
+  return apiRequest<UserDiscovery[]>(
+    `/activity/follow/${encodeURIComponent(username)}/followers?limit=${limit}`,
+    { auth: true }
+  );
+}
+
+export async function getFollowing(username: string, limit = 40): Promise<UserDiscovery[]> {
+  return apiRequest<UserDiscovery[]>(
+    `/activity/follow/${encodeURIComponent(username)}/following?limit=${limit}`,
+    { auth: true }
+  );
+}
+
+export async function getBookReaders(
+  bookId: number | string,
+  limit = 40
+): Promise<UserDiscovery[]> {
+  return apiRequest<UserDiscovery[]>(`/books/${bookId}/readers?limit=${limit}`, {
+    auth: true,
+  });
+}
+
 export async function getReadBooks(query?: string): Promise<FeaturedBook[]> {
   const params = new URLSearchParams();
   if (query?.trim()) params.set('q', query.trim());
@@ -442,6 +474,49 @@ export async function deleteAccount(payload: {
   await apiRequest('/profile/account', {
     method: 'DELETE',
     body: payload,
+    auth: true,
+  });
+}
+
+export async function createReport(payload: {
+  targetType: 'COMMENT' | 'USER';
+  targetId: number;
+  reason: string;
+  details?: string;
+}): Promise<unknown> {
+  return apiRequest('/reports', {
+    method: 'POST',
+    body: payload,
+    auth: true,
+  });
+}
+
+export async function getBlockedUsers(): Promise<
+  Array<{
+    userId: number;
+    username: string;
+    profileName?: string;
+    avatarUrl?: string | null;
+    blockedAt?: string;
+  }>
+> {
+  return apiRequest('/blocks', { auth: true });
+}
+
+export async function getBlockStatus(username: string): Promise<{ blocked: boolean }> {
+  return apiRequest(`/blocks/${encodeURIComponent(username)}`, { auth: true });
+}
+
+export async function blockUser(username: string): Promise<{ blocked: boolean }> {
+  return apiRequest(`/blocks/${encodeURIComponent(username)}`, {
+    method: 'POST',
+    auth: true,
+  });
+}
+
+export async function unblockUser(username: string): Promise<{ blocked: boolean }> {
+  return apiRequest(`/blocks/${encodeURIComponent(username)}`, {
+    method: 'DELETE',
     auth: true,
   });
 }

@@ -237,6 +237,12 @@
     "statsBooks": "Okunan",
     "statsPages": "Sayfa",
     "statsStreak": "Seri",
+    "libraryBooks": "Kütüphane",
+    "yearlyGoalHeading": "{{year}} hedefi",
+    "goalPercent": "%{{value}}",
+    "goalBooks": "kitap",
+    "noYearlyGoal": "Henüz yıllık hedef yok.",
+    "streakDays": "{{count}} gün",
     "guestHint": "Profilini ve raflarını görmek için giriş yap.",
     "edit": "Profili düzenle",
     "username": "Kullanıcı adı",
@@ -253,21 +259,21 @@
     "followingState": "Takip ediliyor",
     "unfollow": "Takipten çık",
     "favorites": "Favoriler",
-    "favoriteBooks": "Favori kitaplarım",
+    "favoriteBooks": "Öne çıkanlar",
     "chooseBadge": "Rozet seç",
     "loginStreakDays": "{{count}} günlük giriş serisi",
-    "featuredEmpty": "Henüz okuduğun bir kitap yok.",
+    "featuredEmpty": "Henüz öne çıkan kitap yok.",
     "featuredSearch": "Kitap veya yazar ara",
     "featuredCount": "{{count}}/{{max}}",
     "featuredLimit": "En fazla 4 kitap seçebilirsin.",
     "moveEarlier": "Sırayı öne al",
-    "overview": "Genel bakış",
-    "books": "Kitaplar",
-    "readingStats": "Okuma istatistikleri",
-    "reading": "Şu an okuyorum",
+    "overview": "Özet",
+    "books": "Raflar",
+    "readingStats": "Okuma",
+    "reading": "Okuyor",
     "history": "Okuma geçmişi",
     "activity": "Son aktiviteler",
-    "activityTab": "Aktivite",
+    "activityTab": "Akış",
     "seeAll": "Tümü",
     "reviews": "Yorumlar",
     "reviewsEmpty": "Henüz yorum yok.",
@@ -283,7 +289,21 @@
     "thisYear": "Bu yıl",
     "pages": "Sayfa",
     "noBio": "Henüz bir biyografi yok.",
-    "community": "Topluluk"
+    "community": "Topluluk",
+    "booksEmpty": "Henüz rafta kitap yok.",
+    "shelfEmpty": "Bu raf boş."
+  },
+  "discovery": {
+    "findReaders": "Okur bul",
+    "searchPlaceholder": "Kullanıcı adı veya görünen ad",
+    "searchHint": "En az iki karakter yaz.",
+    "noResults": "Eşleşen okur bulunamadı.",
+    "emptyTitle": "Okuma çevreni oluştur.",
+    "emptyBody": "Takip ettiğin okurların kitaplarını ve incelemelerini burada görebilirsin.",
+    "bookReaders": "Bu kitabı okuyanlar",
+    "seeAll": "Tümünü gör",
+    "readersEmpty": "Bu kitabı okuyan erişilebilir bir profil yok.",
+    "listEmpty": "Liste boş."
   },
   "activity": {
     "today": "bugün",
@@ -366,6 +386,9 @@
     "providerApple": "Apple",
     "privacy": "Gizlilik Politikası",
     "terms": "Kullanım Koşulları",
+    "communityGuidelines": "Topluluk kuralları",
+    "blockedUsers": "Engellenen kullanıcılar",
+    "blockedEmpty": "Engellenen kullanıcı yok.",
     "contact": "Bize ulaşın",
     "deleteAccount": "Hesabımı sil",
     "deleteHeadline": "Hesabını kalıcı olarak sil",
@@ -391,6 +414,26 @@
     "cancel": "İptal",
     "error": "Bir hata oluştu.",
     "save": "Kaydet",
-    "done": "Bitti"
+    "done": "Bitti",
+    "more": "Diğer"
+  },
+  "report": {
+    "title": "Şikâyet et",
+    "hint": "Nedeni seç. Kimliğin karşı tarafa gösterilmez.",
+    "reportUser": "Kullanıcıyı şikâyet et",
+    "reportComment": "Yorumu şikâyet et",
+    "unavailable": "Şikâyet şu an gönderilemiyor.",
+    "submitted": "Şikâyetin alındı.",
+    "reasons": {
+      "ABUSE": "Hakaret veya taciz",
+      "SPAM": "Spam",
+      "INAPPROPRIATE": "Uygunsuz içerik",
+      "UNMARKED_SPOILER": "İşaretlenmemiş spoiler",
+      "OTHER": "Diğer"
+    }
+  },
+  "block": {
+    "block": "Kullanıcıyı engelle",
+    "unblock": "Engeli kaldır"
   }
 }

@@ -16,14 +16,15 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
 import {
-  createShowcase,
-  deleteShowcase,
+  blockUser,
+  createReport,
   followUser,
+  getBlockStatus,
   getFollowStats,
   getProfileBookList,
   getProfileSummary,
   getProfileSummaryByUsername,
-  getReadCheckins,
+  unblockUser,
   unfollowUser,
   updateProfile,
   uploadAvatar,
@@ -33,14 +34,16 @@ import { resolveMediaUrl } from '@/src/api/config';
 import { ActivitySentence } from '@/src/components/ActivitySentence';
 import { CurrentlyReadingCard } from '@/src/components/CurrentlyReadingCard';
 import { FeaturedBooksSheet } from '@/src/components/FeaturedBooksSheet';
+import { ProfileActionSheet } from '@/src/components/ProfileActionSheet';
 import { ProgressModal } from '@/src/components/ProgressModal';
+import { ReadingStatsCard } from '@/src/components/ReadingStatsCard';
+import { ReportActionSheet, type ReportReasonCode } from '@/src/components/ReportActionSheet';
 import {
   AppText,
   BookCover,
   Field,
   LoadingBlock,
   PrimaryButton,
-  ProgressBar,
   SecondaryButton,
 } from '@/src/components/ui';
 import { useAuth } from '@/src/context/AuthContext';
@@ -49,14 +52,12 @@ import {
   reviewsByDate,
   activityFeed,
 } from '@/src/domain/profileLists';
-import { mondayWeek, weekdayLetters } from '@/src/domain/week';
 import { readingBookId, type BookDto, type ContinueReadingBook, type FeaturedBook } from '@/src/domain/types';
 import type {
   FollowStats,
   ProfileActivity,
   ProfileReview,
   ProfileSummary,
-  ReadCheckinHistory,
 } from '@/src/domain/types';
 import { useReduceMotion } from '@/src/hooks/useReduceMotion';
 import { useThemeColors } from '@/src/hooks/useThemeColors';
@@ -98,15 +99,12 @@ export function ProfileView({ username }: { username?: string }) {
 
   const [profile, setProfile] = useState<ProfileSummary | null>(null);
   const [follow, setFollow] = useState<FollowStats | null>(null);
-  const [history, setHistory] = useState<ReadCheckinHistory | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [bio, setBio] = useState('');
   const [location, setLocation] = useState('');
   const [goal, setGoal] = useState('');
-  const [quoteOpen, setQuoteOpen] = useState(false);
-  const [quote, setQuote] = useState('');
   const [busy, setBusy] = useState(false);
   const [progressBook, setProgressBook] = useState<ContinueReadingBook | null>(null);
   const [avatarFailed, setAvatarFailed] = useState(false);
@@ -114,6 +112,9 @@ export function ProfileView({ username }: { username?: string }) {
   const [section, setSection] = useState<'overview' | 'books' | 'reviews' | 'activity'>('overview');
   const [featured, setFeatured] = useState<FeaturedBook[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [blocked, setBlocked] = useState(false);
   const reduceMotion = useReduceMotion();
   const { width: windowWidth } = useWindowDimensions();
   const slot = Math.floor((windowWidth - spacing.screen * 2 - spacing.sm * 3) / 4);
@@ -141,14 +142,16 @@ export function ProfileView({ username }: { username?: string }) {
         : await getProfileSummaryByUsername(handle || username || '');
       setProfile(summary);
       const name = summary.username || handle;
-      const [stats, week, favorites] = await Promise.all([
+      const [stats, favorites, blockState] = await Promise.all([
         name ? getFollowStats(name).catch(() => null) : Promise.resolve(null),
-        name ? getReadCheckins(name, 'week').catch(() => null) : Promise.resolve(null),
         name ? getProfileBookList(name, 'favorites').catch(() => null) : Promise.resolve(null),
+        !own && name && isAuthenticated
+          ? getBlockStatus(name).catch(() => ({ blocked: false }))
+          : Promise.resolve({ blocked: false }),
       ]);
       setFollow(stats);
-      setHistory(week);
       setShelfFavorites(Array.isArray(favorites) ? uniqueBooks(favorites) : null);
+      setBlocked(!!blockState?.blocked);
     } catch (e) {
       setError(extractApiErrorMessage(e, t('common.error')));
     } finally {
@@ -256,16 +259,71 @@ export function ProfileView({ username }: { username?: string }) {
   const reading = (profile?.continueReading ?? []).filter(
     (book) => (book.currentPage ?? 0) > 0 && readingBookId(book) != null
   );
-  const showcases = profile?.showcases ?? [];
-  const week = mondayWeek();
-  const letters = weekdayLetters(i18n.language);
   const favorites = shelfFavorites ?? uniqueBooks(profile?.favoriteBooks ?? []);
-  const quoteShowcase = showcases.find((item) => item.quote?.trim()) ?? showcases[0];
   const reviewList = reviewsByDate(profile?.reviews ?? []);
   const historyList = finishedActivities(profile?.recentActivity ?? []);
   const activityList = activityFeed(profile?.recentActivity ?? []);
   const shopping = profile?.shoppingBooks ?? [];
+  const readBooks = uniqueBooks(profile?.readBooks ?? []);
+  const libraryBooks = uniqueBooks(profile?.libraryBooks ?? []);
   const listUser = profile?.username || user?.username || username;
+  const libraryCount = libraryBooks.length;
+
+  const submitReport = async (reason: ReportReasonCode) => {
+    setReportOpen(false);
+    setMenuOpen(false);
+    const reportedId = profile?.userId;
+    if (reportedId == null) {
+      setError(t('report.unavailable'));
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await createReport({
+        targetType: 'USER',
+        targetId: reportedId,
+        reason,
+      });
+    } catch (e) {
+      setError(extractApiErrorMessage(e, t('common.error')));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggleBlock = async () => {
+    const name = profile?.username || username;
+    if (!name) return;
+    setMenuOpen(false);
+    setBusy(true);
+    setError(null);
+    try {
+      if (blocked) {
+        await unblockUser(name);
+        setBlocked(false);
+      } else {
+        await blockUser(name);
+        setBlocked(true);
+        setFollow((current) =>
+          current
+            ? {
+                ...current,
+                following: false,
+                followerCount: Math.max(
+                  0,
+                  (current.followerCount ?? 0) - (current.following ? 1 : 0)
+                ),
+              }
+            : current
+        );
+      }
+    } catch (e) {
+      setError(extractApiErrorMessage(e, t('common.error')));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const openList = (screen: '/reviews/[username]' | '/history/[username]' | '/activity/[username]') => {
     if (!listUser) return;
@@ -317,11 +375,43 @@ export function ProfileView({ username }: { username?: string }) {
                 @{usernameHandle}
               </AppText>
             ) : null}
-            <AppText variant="caption" color={colors.textSecondary} numberOfLines={1}>
-              {formatCount(follow?.followerCount ?? 0)} {t('profile.followers').toLocaleLowerCase()}
-              {' · '}
-              {formatCount(follow?.followingCount ?? 0)} {t('profile.following').toLocaleLowerCase()}
-            </AppText>
+            <View style={styles.followCounts}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  if (!listUser) return;
+                  router.push({
+                    pathname: '/connections/[username]',
+                    params: { username: listUser, kind: 'followers' },
+                  });
+                }}
+                hitSlop={6}
+              >
+                <AppText variant="caption" color={colors.textSecondary} numberOfLines={1}>
+                  {formatCount(follow?.followerCount ?? 0)}{' '}
+                  {t('profile.followers').toLocaleLowerCase()}
+                </AppText>
+              </Pressable>
+              <AppText variant="caption" color={colors.textMuted}>
+                ·
+              </AppText>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  if (!listUser) return;
+                  router.push({
+                    pathname: '/connections/[username]',
+                    params: { username: listUser, kind: 'following' },
+                  });
+                }}
+                hitSlop={6}
+              >
+                <AppText variant="caption" color={colors.textSecondary} numberOfLines={1}>
+                  {formatCount(follow?.followingCount ?? 0)}{' '}
+                  {t('profile.following').toLocaleLowerCase()}
+                </AppText>
+              </Pressable>
+            </View>
           </View>
           {own ? (
             <Pressable
@@ -337,15 +427,24 @@ export function ProfileView({ username }: { username?: string }) {
               <FontAwesome name="pencil" size={12} color={colors.textSecondary} />
             </Pressable>
           ) : isAuthenticated ? (
-            <Pressable
-              onPress={toggleFollow}
-              disabled={busy}
-              style={[styles.editButton, { borderColor: colors.primary }]}
-            >
-              <AppText variant="caption" color={colors.primary}>
-                {follow?.following ? t('profile.followingState') : t('profile.follow')}
-              </AppText>
-            </Pressable>
+            <View style={styles.headerActions}>
+              <Pressable
+                onPress={toggleFollow}
+                disabled={busy || blocked}
+                style={[styles.editButton, { borderColor: colors.primary }]}
+              >
+                <AppText variant="caption" color={colors.primary}>
+                  {follow?.following ? t('profile.followingState') : t('profile.follow')}
+                </AppText>
+              </Pressable>
+              <Pressable
+                onPress={() => setMenuOpen(true)}
+                accessibilityLabel={t('common.more')}
+                style={[styles.editIcon, { borderColor: colors.border }]}
+              >
+                <FontAwesome name="ellipsis-v" size={14} color={colors.textSecondary} />
+              </Pressable>
+            </View>
           ) : null}
         </View>
         {profile?.bio || profile?.location ? (
@@ -365,36 +464,48 @@ export function ProfileView({ username }: { username?: string }) {
             ) : null}
           </View>
         ) : null}
-        <View style={[styles.stats, { borderColor: colors.border }]}>
-          <Stat label={t('profile.statsBooks')} value={formatCount(profile?.bookRead ?? 0)} />
-          <Stat label={t('profile.thisYear')} value={formatCount(profile?.bookReadThisYear ?? 0)} />
-          <Stat label={t('profile.pages')} value={formatCount(profile?.totalPagesRead ?? 0)} />
-          <Stat label={t('profile.statsStreak')} value={formatCount(profile?.readingStreak ?? 0)} />
-        </View>
+        <ReadingStatsCard
+          booksRead={profile?.bookRead ?? 0}
+          booksThisYear={profile?.bookReadThisYear ?? 0}
+          libraryCount={libraryCount}
+          streakDays={profile?.readingStreak ?? 0}
+          yearlyGoal={profile?.yearlyBookGoal}
+        />
       </View>
 
-      <View style={[styles.tabs, { borderColor: colors.border, backgroundColor: colors.background }]}>
-        {(
-          [
-            ['overview', t('profile.overview')],
-            ['books', t('profile.books')],
-            ['reviews', t('profile.reviews')],
-            ['activity', t('profile.activityTab')],
-          ] as const
-        ).map(([id, label]) => {
-          const active = section === id;
-          return (
-            <Pressable
-              key={id}
-              onPress={() => setSection(id)}
-              style={[styles.tab, active ? { borderBottomColor: colors.primary } : null]}
-            >
-              <AppText variant="caption" color={active ? colors.primary : colors.textSecondary} numberOfLines={1}>
-                {label}
-              </AppText>
-            </Pressable>
-          );
-        })}
+      <View style={[styles.tabsWrap, { backgroundColor: colors.background }]}>
+        <View style={[styles.tabs, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          {(
+            [
+              ['overview', t('profile.overview')],
+              ['books', t('profile.books')],
+              ['reviews', t('profile.reviews')],
+              ['activity', t('profile.activityTab')],
+            ] as const
+          ).map(([id, label]) => {
+            const active = section === id;
+            return (
+              <Pressable
+                key={id}
+                onPress={() => setSection(id)}
+                style={[
+                  styles.tab,
+                  active
+                    ? { backgroundColor: colors.primary }
+                    : null,
+                ]}
+              >
+                <AppText
+                  style={styles.tabLabel}
+                  color={active ? colors.primaryContrast : colors.textSecondary}
+                  numberOfLines={1}
+                >
+                  {label}
+                </AppText>
+              </Pressable>
+            );
+          })}
+        </View>
       </View>
 
       {error ? <AppText color={colors.danger}>{error}</AppText> : null}
@@ -452,24 +563,10 @@ export function ProfileView({ username }: { username?: string }) {
       ) : null}
 
       {section === 'overview' ? (
-        <View style={styles.block}>
-          {quoteShowcase?.quote ? (
-            <View style={styles.block}>
-              <AppText style={styles.quote}>“{quoteShowcase.quote}”</AppText>
-              {quoteShowcase.title ? (
-                <AppText variant="caption" color={colors.textSecondary}>
-                  {quoteShowcase.title}
-                </AppText>
-              ) : null}
-            </View>
-          ) : own ? (
-            <Pressable onPress={() => setQuoteOpen(true)} hitSlop={8} style={styles.iconHit}>
-              <AppText variant="caption" color={colors.primary}>{t('profile.addQuote')}</AppText>
-            </Pressable>
-          ) : null}
-          {own || featured.length > 0 ? (
-            <View style={styles.tightBlock}>
-              <View style={styles.rowBetween}>
+        <View style={styles.overview}>
+          {(own || featured.length > 0) ? (
+            <View style={styles.shelfBlock}>
+              <View style={styles.shelfHead}>
                 <AppText style={styles.sectionLabel}>{t('profile.favoriteBooks')}</AppText>
                 {own ? (
                   <Pressable
@@ -479,13 +576,25 @@ export function ProfileView({ username }: { username?: string }) {
                     hitSlop={8}
                     style={styles.iconHit}
                   >
-                    <FontAwesome name="pencil" size={13} color={colors.textSecondary} />
+                    <FontAwesome name="pencil" size={12} color={colors.textSecondary} />
                   </Pressable>
                 ) : null}
               </View>
-              <View style={styles.coverRow}>
-                {(own ? Array.from({ length: 4 }, (_, index) => featured[index] ?? null) : featured).map(
-                  (book, index) =>
+              {featured.length === 0 && own ? (
+                <Pressable
+                  onPress={() => setPickerOpen(true)}
+                  style={[styles.featuredEmpty, { borderColor: colors.border }]}
+                >
+                  <AppText variant="caption" color={colors.textMuted}>
+                    {t('profile.featuredEmpty')}
+                  </AppText>
+                </Pressable>
+              ) : (
+                <View style={styles.coverRow}>
+                  {(own
+                    ? Array.from({ length: 4 }, (_, index) => featured[index] ?? null)
+                    : featured
+                  ).map((book, index) =>
                     book ? (
                       <Pressable
                         key={book.id}
@@ -493,11 +602,16 @@ export function ProfileView({ username }: { username?: string }) {
                         accessibilityLabel={book.title}
                         onPress={() => router.push(`/book/${book.id}`)}
                         style={({ pressed }) => [
-                          styles.coverShadow,
-                          { transform: [{ scale: pressed && !reduceMotion ? 0.97 : 1 }] },
+                          styles.featuredSlot,
+                          { width: slot, opacity: pressed && !reduceMotion ? 0.88 : 1 },
                         ]}
                       >
-                        <BookCover uri={book.coverUrl} width={slot} height={slotHeight} />
+                        <View style={styles.coverShadow}>
+                          <BookCover uri={book.coverUrl} width={slot} height={slotHeight} />
+                        </View>
+                        <AppText numberOfLines={2} style={styles.coverTitle}>
+                          {book.title}
+                        </AppText>
                       </Pressable>
                     ) : (
                       <Pressable
@@ -507,154 +621,87 @@ export function ProfileView({ username }: { username?: string }) {
                         onPress={() => setPickerOpen(true)}
                         style={[
                           styles.placeholder,
-                          { width: slot, height: slotHeight, borderColor: colors.border },
+                          {
+                            width: slot,
+                            height: slotHeight,
+                            borderColor: colors.border,
+                            backgroundColor: colors.surface,
+                          },
                         ]}
                       >
                         <AppText color={colors.textMuted}>+</AppText>
                       </Pressable>
                     )
-                )}
-              </View>
+                  )}
+                </View>
+              )}
             </View>
           ) : null}
-          {own && editing
-            ? showcases.map((item) => (
-                <Pressable
-                  key={item.id}
-                  onPress={async () => {
-                    await deleteShowcase(item.id);
-                    load();
-                  }}
-                >
-                  <AppText variant="caption" color={colors.danger}>
-                    {t('profile.remove')}
-                  </AppText>
-                </Pressable>
-              ))
-            : null}
+
           {reading.length > 0 ? (
-            <View
-              style={[
-                styles.readingPanel,
-                { backgroundColor: colors.surface, borderColor: colors.border },
-              ]}
-            >
-              <View style={styles.readingHead}>
-                <AppText style={styles.sectionLabel}>
-                  {t('profile.reading')}
-                </AppText>
-                <AppText variant="caption" color={colors.textSecondary}>
+            <View style={styles.shelfBlock}>
+              <View style={styles.shelfHead}>
+                <AppText style={styles.sectionLabel}>{t('profile.reading')}</AppText>
+                <AppText variant="caption" color={colors.textMuted}>
                   {t('library.bookCount', { count: reading.length })}
                 </AppText>
               </View>
-              {reading.map((book) => {
-                const id = readingBookId(book);
-                return (
-                  <CurrentlyReadingCard
-                    key={String(id)}
-                    chevron
-                    book={book}
-                    onPress={() => {
-                      if (own) {
-                        setProgressBook(book);
-                        return;
-                      }
-                      if (id != null) router.push(`/book/${id}`);
-                    }}
-                  />
-                );
-              })}
+              <View style={styles.readingList}>
+                {reading.map((book) => {
+                  const id = readingBookId(book);
+                  return (
+                    <CurrentlyReadingCard
+                      key={String(id)}
+                      chevron
+                      book={book}
+                      onPress={() => {
+                        if (own) {
+                          setProgressBook(book);
+                          return;
+                        }
+                        if (id != null) router.push(`/book/${id}`);
+                      }}
+                    />
+                  );
+                })}
+              </View>
             </View>
           ) : null}
-          <View style={styles.block}>
-            <AppText variant="sectionTitle">{t('profile.readingStats')}</AppText>
-            {(profile?.yearlyBookGoal ?? 0) > 0 ? (
-              <View style={styles.block}>
-                <AppText variant="caption" color={colors.textSecondary}>
-                  {t('home.yearlyGoal', { year: new Date().getFullYear() })}
-                </AppText>
-                <AppText>
-                  {t('home.goalRatio', {
-                    read: formatCount(profile?.bookReadThisYear ?? 0),
-                    goal: formatCount(profile?.yearlyBookGoal ?? 0),
-                  })}
-                </AppText>
-                <ProgressBar
-                  value={Math.min(
-                    100,
-                    Math.round(
-                      ((profile?.bookReadThisYear ?? 0) / (profile?.yearlyBookGoal || 1)) * 100
-                    )
-                  )}
-                />
-              </View>
-            ) : null}
-            <View style={styles.weekRow}>
-              {week.map((iso, index) => {
-                const active = history?.dates?.includes(iso);
-                return (
-                  <View key={iso} style={styles.weekDay}>
-                    <AppText variant="caption" color={colors.textMuted}>
-                      {letters[index]}
-                    </AppText>
-                    <View
-                      style={[
-                        styles.dot,
-                        { backgroundColor: active ? colors.progress : colors.border },
-                      ]}
-                    />
-                  </View>
-                );
-              })}
-            </View>
-            {(profile?.genrePreferences ?? []).length > 0 ? (
-              <View style={styles.block}>
-                <AppText variant="caption" color={colors.textSecondary}>
-                  {t('profile.genres')}
-                </AppText>
-                {profile?.genrePreferences?.slice(0, 3).map((genre) => (
-                  <View key={genre.genre} style={styles.genreRowWrap}>
-                    <View style={styles.genreRow}>
-                      <AppText variant="caption">{genre.genre}</AppText>
-                      <AppText variant="caption" color={colors.textMuted}>
-                        {t('home.percent', { value: genre.percent ?? 0 })}
-                      </AppText>
-                    </View>
-                    <ProgressBar value={genre.percent ?? 0} compact />
-                  </View>
-                ))}
-              </View>
-            ) : null}
-          </View>
         </View>
       ) : null}
 
       {section === 'books' ? (
-        <View style={styles.tightBlock}>
-          <CoverGrid
-            title={t('library.shelfCount', {
-              label: t('profile.favorites'),
-              count: favorites.length,
-            })}
-            books={favorites.map((book) => ({
-              id: book.id,
-              title: book.title,
-              coverUrl: book.coverUrl,
-            }))}
+        <View style={styles.shelves}>
+          <ShelfGrid
+            title={t('library.shelves.completed')}
+            count={readBooks.length}
+            books={readBooks}
             width={slot}
           />
-          <CoverGrid
+          <ShelfGrid
+            title={t('library.shelves.library')}
+            count={libraryBooks.length}
+            books={libraryBooks}
+            width={slot}
+          />
+          <ShelfGrid
+            title={t('library.shelves.favorites')}
+            count={favorites.length}
+            books={favorites}
+            width={slot}
+          />
+          <ShelfGrid
             title={t('library.shelves.shopping')}
-            books={shopping.map((book) => ({
-              id: book.id,
-              title: book.title,
-              coverUrl: book.coverUrl,
-            }))}
+            count={shopping.length}
+            books={shopping}
             width={slot}
           />
-          {favorites.length === 0 && shopping.length === 0 ? (
+          {readBooks.length === 0 &&
+          libraryBooks.length === 0 &&
+          favorites.length === 0 &&
+          shopping.length === 0 ? (
             <AppText variant="caption" color={colors.textMuted}>
-              {t('library.empty')}
+              {t('profile.booksEmpty')}
             </AppText>
           ) : null}
         </View>
@@ -723,36 +770,21 @@ export function ProfileView({ username }: { username?: string }) {
           setPickerOpen(false);
         }}
       />
-
-      {quoteOpen ? (
-        <View style={styles.block}>
-          <Field
-            label={t('profile.quote')}
-            value={quote}
-            onChangeText={setQuote}
-            autoCapitalize="sentences"
-          />
-          <PrimaryButton
-            label={t('common.save')}
-            loading={busy}
-            onPress={async () => {
-              if (!quote.trim()) return;
-              setBusy(true);
-              try {
-                await createShowcase({ type: 'QUOTE', quote: quote.trim() });
-                setQuote('');
-                setQuoteOpen(false);
-                await load();
-              } catch (e) {
-                setError(extractApiErrorMessage(e, t('common.error')));
-              } finally {
-                setBusy(false);
-              }
-            }}
-          />
-          <SecondaryButton label={t('common.cancel')} onPress={() => setQuoteOpen(false)} />
-        </View>
-      ) : null}
+      <ProfileActionSheet
+        visible={menuOpen}
+        blocked={blocked}
+        onClose={() => setMenuOpen(false)}
+        onReport={() => {
+          setMenuOpen(false);
+          setReportOpen(true);
+        }}
+        onBlockToggle={toggleBlock}
+      />
+      <ReportActionSheet
+        visible={reportOpen}
+        onClose={() => setReportOpen(false)}
+        onSelectReason={submitReport}
+      />
     </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -853,41 +885,41 @@ function initials(value?: string): string {
   return letters || '?';
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
-  const colors = useThemeColors();
-  return (
-    <View style={styles.stat}>
-      <AppText style={styles.statValue}>{value}</AppText>
-      <AppText style={styles.statLabel} color={colors.textSecondary}>
-        {label}
-      </AppText>
-    </View>
-  );
-}
-
-function CoverGrid({
+function ShelfGrid({
   title,
+  count,
   books,
   width,
 }: {
   title: string;
+  count: number;
   books: { id: number; title?: string; coverUrl?: string | null }[];
   width: number;
 }) {
+  const { t } = useTranslation();
+  const colors = useThemeColors();
   const router = useRouter();
   if (books.length === 0) return null;
   const height = Math.round(width * 1.5);
+  const preview = books.slice(0, 8);
   return (
-    <View style={styles.tightBlock}>
-      <AppText style={styles.sectionLabel}>{title}</AppText>
+    <View style={styles.shelfBlock}>
+      <View style={styles.shelfHead}>
+        <AppText style={styles.sectionLabel}>{title}</AppText>
+        <AppText variant="caption" color={colors.textMuted}>
+          {t('library.bookCount', { count })}
+        </AppText>
+      </View>
       <View style={styles.coverGrid}>
-        {books.map((book) => (
+        {preview.map((book) => (
           <Pressable
             key={book.id}
             onPress={() => router.push(`/book/${book.id}`)}
             style={{ width }}
           >
-            <BookCover uri={book.coverUrl} width={width} height={height} />
+            <View style={styles.coverShadow}>
+              <BookCover uri={book.coverUrl} width={width} height={height} />
+            </View>
             <AppText numberOfLines={2} style={styles.coverTitle}>
               {book.title}
             </AppText>
@@ -915,25 +947,45 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     flexShrink: 0,
   },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    flexShrink: 0,
+  },
   topBlock: {
     gap: spacing.sm,
   },
+  tabsWrap: {
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.xs,
+  },
   tabs: {
     flexDirection: 'row',
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radii.md,
+    padding: 2,
+    gap: 2,
   },
   tab: {
     flex: 1,
-    minHeight: 40,
+    minHeight: 30,
+    paddingHorizontal: spacing.xs,
+    borderRadius: radii.sm,
     alignItems: 'center',
     justifyContent: 'center',
-    borderBottomWidth: 2,
-    borderBottomColor: 'transparent',
+  },
+  tabLabel: {
+    fontSize: 12,
+    lineHeight: 14,
+    fontWeight: '600',
   },
   displayName: {
     fontFamily: 'Georgia',
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: '600',
+    letterSpacing: 0.15,
   },
   avatarInitials: {
     fontFamily: 'Georgia',
@@ -942,8 +994,41 @@ const styles = StyleSheet.create({
   },
   sectionLabel: {
     fontFamily: 'Georgia',
-    fontSize: 16,
+    fontSize: 17,
     fontWeight: '600',
+    letterSpacing: 0.1,
+  },
+  overview: {
+    gap: spacing.lg,
+    paddingTop: spacing.xs,
+  },
+  shelves: {
+    gap: spacing.lg,
+    paddingTop: spacing.xs,
+  },
+  shelfBlock: {
+    gap: spacing.sm,
+  },
+  shelfHead: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  featuredSlot: {
+    gap: 4,
+  },
+  featuredEmpty: {
+    minHeight: 72,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radii.md,
+    borderStyle: 'dashed',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.md,
+  },
+  readingList: {
+    gap: spacing.sm,
   },
   coverGrid: {
     flexDirection: 'row',
@@ -952,17 +1037,11 @@ const styles = StyleSheet.create({
   },
   coverTitle: {
     fontSize: 11,
-    lineHeight: 13,
-    marginTop: 2,
+    lineHeight: 14,
+    marginTop: 4,
   },
   tightBlock: {
     gap: spacing.sm,
-  },
-  quote: {
-    fontFamily: 'Georgia',
-    fontStyle: 'italic',
-    fontSize: 16,
-    lineHeight: 22,
   },
   coverRow: {
     flexDirection: 'row',
@@ -970,22 +1049,16 @@ const styles = StyleSheet.create({
   },
   coverShadow: {
     shadowColor: '#1A140C',
-    shadowOpacity: 0.28,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 3,
+    shadowOpacity: 0.18,
+    shadowRadius: 5,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
   },
   placeholder: {
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radii.sm,
+    borderRadius: radii.cover,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  section: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radii.md,
-    padding: spacing.md,
-    gap: spacing.s12,
   },
   header: {
     flexDirection: 'row',
@@ -1000,53 +1073,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.xs,
   },
-  seeAll: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    minHeight: 32,
-  },
-  metricRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.lg,
-  },
-  metric: {
-    gap: spacing.xs,
-  },
-  metricSpacer: {
-    flex: 1,
-  },
   iconHit: {
-    minHeight: 32,
+    minHeight: 28,
     justifyContent: 'center',
+    paddingHorizontal: 2,
   },
   headerText: {
     flex: 1,
     gap: 1,
   },
-  nameRow: {
+  followCounts: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
-  },
-  nameText: {
-    flexShrink: 1,
-  },
-  followCard: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radii.md,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.s12,
     gap: spacing.xs,
-    minWidth: 92,
-  },
-  followStat: {
-    gap: 1,
-  },
-  followDivider: {
-    height: StyleSheet.hairlineWidth,
-    marginVertical: 2,
+    flexWrap: 'wrap',
   },
   readingRow: {
     flexDirection: 'row',
@@ -1079,77 +1119,12 @@ const styles = StyleSheet.create({
     width: 42,
     height: 42,
   },
-  stats: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    paddingVertical: spacing.xs,
-  },
-  stat: {
-    alignItems: 'center',
-    gap: 0,
-    flex: 1,
-  },
-  statValue: {
-    fontSize: 15,
-    fontWeight: '600',
-    lineHeight: 18,
-  },
-  statLabel: {
-    fontSize: 10,
-    lineHeight: 13,
-  },
-  weekRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  weekDay: {
-    alignItems: 'center',
-    gap: spacing.xs,
-    flex: 1,
-  },
-  dot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-  },
   block: {
     gap: spacing.s12,
-  },
-  readingPanel: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radii.lg,
-    padding: spacing.s12,
-    gap: spacing.sm,
-  },
-  readingHead: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-  },
-  readingTitle: {
-    flex: 1,
-    fontSize: 18,
-  },
-  genreRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  genreRowWrap: {
-    gap: spacing.xs,
   },
   rowBetween: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-  },
-  rail: {
-    gap: spacing.sm,
-  },
-  railItem: {
-    width: 72,
-    gap: spacing.xs,
   },
 });

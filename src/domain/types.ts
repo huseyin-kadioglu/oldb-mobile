@@ -74,6 +74,7 @@ export type FeaturedBook = {
 };
 
 export type ProfileSummary = {
+  userId?: number;
   profileName?: string;
   username?: string;
   email?: string;
@@ -92,6 +93,7 @@ export type ProfileSummary = {
   continueReading?: ContinueReadingBook[];
   favoriteBooks?: BookDto[];
   featuredBooks?: FeaturedBook[];
+  libraryBooks?: BookDto[];
   readList?: BookDto[];
   readBooks?: BookDto[];
   shoppingBooks?: BookDto[];
@@ -202,6 +204,15 @@ export type FollowStats = {
   followerCount?: number;
   followingCount?: number;
   following?: boolean;
+};
+
+/** Public-safe user card — never includes email. */
+export type UserDiscovery = {
+  userId?: number;
+  username?: string;
+  profileName?: string;
+  avatarUrl?: string | null;
+  following?: boolean | null;
 };
 
 export type SearchSuggestions = {
@@ -330,6 +341,7 @@ export type BookComment = {
   userId?: number;
   username?: string;
   profileName?: string;
+  avatarUrl?: string | null;
   body?: string;
   spoiler?: boolean;
   likeCount?: number;
@@ -340,6 +352,8 @@ export type BookComment = {
 
 export type BookSocial = {
   authorOtherBooks?: BookDto[];
+  readers?: UserDiscovery[];
+  friendsReading?: UserDiscovery[];
 };
 
 export type YearPage = {
