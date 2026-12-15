@@ -11,115 +11,98 @@ import { radii, spacing } from '@/src/theme';
 
 type Props = {
   book: ContinueReadingBook;
-  onPressBook: () => void;
-  onUpdateProgress?: () => void;
-  plain?: boolean;
+  onPress: () => void;
   chevron?: boolean;
 };
 
-export function CurrentlyReadingCard({
-  book,
-  onPressBook,
-  onUpdateProgress,
-  plain,
-  chevron,
-}: Props) {
+export function CurrentlyReadingCard({ book, onPress, chevron }: Props) {
   const { t } = useTranslation();
   const colors = useThemeColors();
   const percent = readingProgressPercent(book.currentPage, book.pageCount);
 
   return (
-    <View
-      style={[
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={book.title}
+      onPress={onPress}
+      style={({ pressed }) => [
         styles.card,
-        plain ? styles.plain : null,
-        plain
-          ? null
-          : { backgroundColor: colors.surface, borderColor: colors.border },
+        {
+          backgroundColor: colors.surfaceElevated,
+          opacity: pressed ? 0.78 : 1,
+        },
       ]}
     >
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={book.title}
-        onPress={onPressBook}
-        style={({ pressed }) => [styles.row, { opacity: pressed ? 0.72 : 1 }]}
-      >
-        <BookCover uri={book.coverUrl} width={plain ? 40 : 52} height={plain ? 60 : 78} />
-        <View style={styles.meta}>
-          <AppText variant="bookTitle" numberOfLines={1}>
-            {book.title}
+      <BookCover uri={book.coverUrl} width={36} height={54} />
+      <View style={styles.meta}>
+        <AppText numberOfLines={1} style={styles.title}>
+          {book.title}
+        </AppText>
+        {book.authorName ? (
+          <AppText numberOfLines={1} style={{ ...styles.author, color: colors.textSecondary }}>
+            {book.authorName}
           </AppText>
-          {book.authorName ? (
-            <AppText variant="caption" color={colors.textSecondary} numberOfLines={1}>
-              {book.authorName}
+        ) : null}
+        <View style={styles.pageRow}>
+          {book.currentPage != null && book.pageCount != null ? (
+            <AppText
+              numberOfLines={1}
+              style={{ ...styles.pages, color: colors.textSecondary, flex: 1 }}
+            >
+              {t('home.pageOf', {
+                current: book.currentPage,
+                total: book.pageCount,
+              })}
+            </AppText>
+          ) : (
+            <View style={{ flex: 1 }} />
+          )}
+          {percent != null ? (
+            <AppText style={{ ...styles.pages, color: colors.textSecondary }}>
+              {t('home.percent', { value: percent })}
             </AppText>
           ) : null}
-          <View style={styles.pageRow}>
-            {book.currentPage != null && book.pageCount != null ? (
-              <AppText variant="caption" color={colors.textSecondary} numberOfLines={1} style={styles.pages}>
-                {t('home.pageOf', {
-                  current: book.currentPage,
-                  total: book.pageCount,
-                })}
-              </AppText>
-            ) : (
-              <View style={styles.pages} />
-            )}
-            {percent != null ? (
-              <AppText variant="caption" color={colors.textSecondary}>
-                {t('home.percent', { value: percent })}
-              </AppText>
-            ) : null}
-          </View>
-          {percent != null ? <ProgressBar value={percent} compact /> : null}
-          {onUpdateProgress ? (
-            <Pressable onPress={onUpdateProgress} hitSlop={8} style={styles.update}>
-              <AppText variant="caption" color={colors.primary}>
-                {t('home.updateProgress')} →
-              </AppText>
-            </Pressable>
-          ) : null}
         </View>
-        {chevron ? (
-          <FontAwesome name="chevron-right" size={12} color={colors.textMuted} />
-        ) : null}
-      </Pressable>
-    </View>
+        {percent != null ? <ProgressBar value={percent} compact /> : null}
+      </View>
+      {chevron ? (
+        <FontAwesome name="chevron-right" size={11} color={colors.textMuted} />
+      ) : null}
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
-    borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radii.md,
-    padding: spacing.s12,
-  },
-  plain: {
-    borderWidth: 0,
-    padding: 0,
-    backgroundColor: 'transparent',
-  },
-  row: {
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.s12,
     flexDirection: 'row',
-    gap: spacing.s12,
     alignItems: 'center',
+    gap: spacing.s12,
   },
   meta: {
     flex: 1,
-    gap: spacing.xs,
+    gap: 2,
     justifyContent: 'center',
+  },
+  title: {
+    fontSize: 14,
+    lineHeight: 18,
+    fontWeight: '600',
+  },
+  author: {
+    fontSize: 12,
+    lineHeight: 15,
   },
   pageRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
+    marginTop: 1,
   },
   pages: {
-    flex: 1,
-  },
-  update: {
-    minHeight: 32,
-    justifyContent: 'center',
-    alignSelf: 'flex-start',
+    fontSize: 11,
+    lineHeight: 14,
   },
 });

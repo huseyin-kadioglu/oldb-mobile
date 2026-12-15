@@ -92,6 +92,7 @@ export default function TabLayout() {
         name="library"
         options={{
           title: t('tabs.library'),
+          headerRight: () => <SettingsButton />,
           tabBarIcon: ({ color }) => (
             <TabIcon name="book" color={String(color)} />
           ),

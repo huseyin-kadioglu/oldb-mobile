@@ -9,7 +9,8 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.oldb.mobile"
+      "bundleIdentifier": "com.oldb.mobile",
+      "usesAppleSignIn": true
     },
     "android": {
       "softwareKeyboardLayoutMode": "resize",
@@ -32,6 +33,7 @@
       "expo-secure-store",
       "expo-localization",
       "expo-image",
+      "expo-apple-authentication",
       [
         "expo-image-picker",
         {

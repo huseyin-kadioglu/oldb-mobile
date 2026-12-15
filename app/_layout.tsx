@@ -51,8 +51,9 @@ function RootNavigator() {
         }}
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="(auth)/login" options={{ title: 'OLDB' }} />
-        <Stack.Screen name="(auth)/signup" options={{ title: 'OLDB' }} />
+        <Stack.Screen name="(auth)/login" options={{ headerShown: false }} />
+        <Stack.Screen name="(auth)/signup" options={{ headerShown: false }} />
+        <Stack.Screen name="(auth)/claim-username" options={{ headerShown: false }} />
         <Stack.Screen
           name="book/[id]"
           options={{
@@ -65,6 +66,13 @@ function RootNavigator() {
         <Stack.Screen name="author/[id]" options={{ title: '', presentation: 'card' }} />
         <Stack.Screen name="year/[year]" options={{ title: '', presentation: 'card' }} />
         <Stack.Screen name="settings/index" options={{ title: '', presentation: 'card' }} />
+        <Stack.Screen name="settings/edit-profile" options={{ title: '', presentation: 'card' }} />
+        <Stack.Screen name="settings/change-password" options={{ title: '', presentation: 'card' }} />
+        <Stack.Screen name="settings/language" options={{ title: '', presentation: 'card' }} />
+        <Stack.Screen name="settings/login-methods" options={{ title: '', presentation: 'card' }} />
+        <Stack.Screen name="settings/delete-account" options={{ title: '', presentation: 'card' }} />
+        <Stack.Screen name="(auth)/forgot-password" options={{ headerShown: false }} />
+        <Stack.Screen name="(auth)/reset-password" options={{ headerShown: false }} />
         <Stack.Screen name="user/[username]" options={{ title: '', presentation: 'card' }} />
         <Stack.Screen name="notifications" options={{ title: '', presentation: 'card' }} />
         <Stack.Screen name="reviews/[username]" options={{ title: '', presentation: 'card' }} />

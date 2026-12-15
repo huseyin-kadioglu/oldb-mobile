@@ -1,8 +1,10 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
+  Alert,
   FlatList,
   Pressable,
   StyleSheet,
+  TextInput,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -11,37 +13,50 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { getProfileBookList, getProfileSummary } from '@/src/api/apiService';
+import {
+  createUserActivity,
+  getProfileBookList,
+  getProfileSummary,
+  toggleShelfStatus,
+} from '@/src/api/apiService';
 import { extractApiErrorMessage } from '@/src/api/client';
 import { BookCard } from '@/src/components/BookCard';
 import {
+  COLLECTION_SHELVES,
+  READING_SHELVES,
+  ShelfPickerSheet,
+} from '@/src/components/ShelfPickerSheet';
+import { ProgressModal } from '@/src/components/ProgressModal';
+import {
   AppText,
+  BookCover,
   EmptyState,
   LoadingBlock,
   PrimaryButton,
 } from '@/src/components/ui';
 import { useAuth } from '@/src/context/AuthContext';
-import { coverWidthFor } from '@/src/storage/gridColumns';
-import { LibraryShelfId } from '@/src/domain/statuses';
+import { BookActivityStatus, type LibraryShelfId } from '@/src/domain/statuses';
 import {
   readingBookId,
   type BookDto,
   type ContinueReadingBook,
 } from '@/src/domain/types';
 import { useThemeColors } from '@/src/hooks/useThemeColors';
-import { radii, spacing } from '@/src/theme';
+import { coverWidthFor } from '@/src/storage/gridColumns';
+import { radii, spacing, typography } from '@/src/theme';
 
-const CATEGORIES: {
-  id: LibraryShelfId;
-  icon: React.ComponentProps<typeof FontAwesome>['name'];
-}[] = [
-  { id: 'library', icon: 'book' },
-  { id: 'want', icon: 'bookmark' },
-  { id: 'completed', icon: 'check' },
-  { id: 'favorites', icon: 'heart' },
-  { id: 'shopping', icon: 'shopping-cart' },
-  { id: 'dropped', icon: 'times' },
-];
+type SortId = 'titleAsc' | 'titleDesc' | 'authorAsc';
+type ViewMode = 'grid' | 'list';
+
+const SHELF_ACTION: Record<LibraryShelfId, string> = {
+  library: BookActivityStatus.LIBRARY,
+  shopping: BookActivityStatus.SHOPPING,
+  favorites: BookActivityStatus.FAVOURITE,
+  reading: BookActivityStatus.READLIST,
+  want: BookActivityStatus.READLIST,
+  completed: BookActivityStatus.READ,
+  dropped: BookActivityStatus.DROPPED,
+};
 
 function uniqueBooks(books: BookDto[]): BookDto[] {
   const seen = new Set<number>();
@@ -68,6 +83,28 @@ function fromReading(book: ContinueReadingBook): BookDto | null {
   };
 }
 
+function sortBooks(books: BookDto[], sort: SortId): BookDto[] {
+  const next = [...books];
+  next.sort((a, b) => {
+    const titleA = (a.title ?? '').localeCompare(b.title ?? '', undefined, {
+      sensitivity: 'base',
+    });
+    const authorA = (a.authorName ?? '').localeCompare(b.authorName ?? '', undefined, {
+      sensitivity: 'base',
+    });
+    if (sort === 'titleDesc') return -titleA || authorA;
+    if (sort === 'authorAsc') return authorA || titleA;
+    return titleA || authorA;
+  });
+  return next;
+}
+
+function matchesQuery(book: BookDto, query: string): boolean {
+  if (!query) return true;
+  const haystack = `${book.title ?? ''} ${book.authorName ?? ''}`.toLocaleLowerCase();
+  return haystack.includes(query);
+}
+
 export default function LibraryScreen() {
   const { t } = useTranslation();
   const colors = useThemeColors();
@@ -76,13 +113,17 @@ export default function LibraryScreen() {
   const { user, isAuthenticated } = useAuth();
   const { width } = useWindowDimensions();
   const coverWidth = coverWidthFor(width, 4, spacing.screen, spacing.sm);
-  const categoryWidth = Math.floor((width - spacing.screen * 2 - spacing.sm * 2) / 3);
 
   const [shelf, setShelf] = useState<LibraryShelfId>('library');
   const [shelves, setShelves] = useState<Partial<Record<LibraryShelfId, BookDto[]>>>({});
   const [ratings, setRatings] = useState<Record<number, number>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [shelfOpen, setShelfOpen] = useState(false);
+  const [sort, setSort] = useState<SortId>('titleAsc');
+  const [viewMode, setViewMode] = useState<ViewMode>('grid');
+  const [progressBook, setProgressBook] = useState<ContinueReadingBook | null>(null);
 
   const loadHome = useCallback(async () => {
     if (!isAuthenticated || !user?.username) {
@@ -116,16 +157,16 @@ export default function LibraryScreen() {
       const want = uniqueBooks(
         (Array.isArray(readlist) ? readlist : []).filter((book) => !readingIds.has(book.id))
       );
-      const next: Partial<Record<LibraryShelfId, BookDto[]>> = {
+      setRatings(nextRatings);
+      setShelves({
+        reading: uniqueBooks(readingBooks),
         want,
         completed: uniqueBooks(Array.isArray(completed) ? completed : []),
         library: uniqueBooks(Array.isArray(owned) ? owned : []),
         shopping: uniqueBooks(Array.isArray(shopping) ? shopping : []),
         dropped: uniqueBooks(Array.isArray(dropped) ? dropped : []),
         favorites: uniqueBooks(Array.isArray(favorites) ? favorites : []),
-      };
-      setRatings(nextRatings);
-      setShelves(next);
+      });
     } catch (e) {
       setError(extractApiErrorMessage(e, t('common.error')));
     } finally {
@@ -139,6 +180,121 @@ export default function LibraryScreen() {
     }, [loadHome])
   );
 
+  const counts = useMemo(() => {
+    const next: Partial<Record<LibraryShelfId, number>> = {};
+    for (const option of [...COLLECTION_SHELVES, ...READING_SHELVES]) {
+      next[option.id] = shelves[option.id]?.length ?? 0;
+    }
+    return next;
+  }, [shelves]);
+
+  const books = useMemo(() => {
+    const q = query.trim().toLocaleLowerCase();
+    const source = (shelves[shelf] ?? [])
+      .map((book) => (ratings[book.id] ? { ...book, rating: ratings[book.id] } : book))
+      .filter((book) => matchesQuery(book, q));
+    return sortBooks(source, sort);
+  }, [query, ratings, shelf, shelves, sort]);
+
+  const openSortMenu = () => {
+    Alert.alert(t('library.sort'), undefined, [
+      {
+        text: t('library.sortOptions.titleAsc'),
+        onPress: () => setSort('titleAsc'),
+      },
+      {
+        text: t('library.sortOptions.titleDesc'),
+        onPress: () => setSort('titleDesc'),
+      },
+      {
+        text: t('library.sortOptions.authorAsc'),
+        onPress: () => setSort('authorAsc'),
+      },
+      { text: t('common.cancel'), style: 'cancel' },
+    ]);
+  };
+
+  const toContinueBook = (book: BookDto): ContinueReadingBook => ({
+    bookId: book.id,
+    id: book.id,
+    title: book.title,
+    authorName: book.authorName,
+    authorId: book.authorId,
+    coverUrl: book.coverUrl,
+    pageCount: book.pageCount,
+    currentPage: book.currentPage ?? 0,
+  });
+
+  const openQuickActions = (book: BookDto) => {
+    const favorited = (shelves.favorites ?? []).some((item) => item.id === book.id);
+    const buttons: {
+      text: string;
+      style?: 'cancel' | 'destructive';
+      onPress?: () => void;
+    }[] = [
+      {
+        text: t('library.actions.open'),
+        onPress: () => router.push(`/book/${book.id}`),
+      },
+      {
+        text: t('home.updateProgress'),
+        onPress: () => setProgressBook(toContinueBook(book)),
+      },
+      {
+        text: t('book.markRead'),
+        onPress: async () => {
+          try {
+            await createUserActivity({
+              bookId: book.id,
+              authorId: book.authorId,
+              status: BookActivityStatus.READ,
+            });
+            await loadHome();
+          } catch (e) {
+            setError(extractApiErrorMessage(e, t('common.error')));
+          }
+        },
+      },
+      {
+        text: favorited ? t('book.unfavorite') : t('book.favorite'),
+        onPress: async () => {
+          try {
+            await toggleShelfStatus({
+              bookId: book.id,
+              authorId: book.authorId,
+              actionType: BookActivityStatus.FAVOURITE,
+            });
+            await loadHome();
+          } catch (e) {
+            setError(extractApiErrorMessage(e, t('common.error')));
+          }
+        },
+      },
+    ];
+
+    if (shelf !== 'favorites') {
+      buttons.push({
+        text: t('library.actions.removeFromShelf'),
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await toggleShelfStatus({
+              bookId: book.id,
+              authorId: book.authorId,
+              actionType: SHELF_ACTION[shelf],
+            });
+            await loadHome();
+          } catch (e) {
+            setError(extractApiErrorMessage(e, t('common.error')));
+          }
+        },
+      });
+    }
+
+    buttons.push({ text: t('common.cancel'), style: 'cancel' });
+    Alert.alert(book.title, undefined, buttons);
+  };
+
   if (!isAuthenticated) {
     return (
       <View style={[styles.center, { backgroundColor: colors.background }]}>
@@ -151,137 +307,237 @@ export default function LibraryScreen() {
     );
   }
 
-  const books = (shelves[shelf] ?? []).map((book) =>
-    ratings[book.id] ? { ...book, rating: ratings[book.id] } : book
-  );
-
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <View style={styles.searchWrap}>
+        <View
+          style={[
+            styles.searchField,
+            {
+              backgroundColor: colors.surfaceElevated,
+              borderColor: colors.border,
+            },
+          ]}
+        >
+          <FontAwesome name="search" size={14} color={colors.textMuted} />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder={t('library.searchPlaceholder')}
+            placeholderTextColor={colors.textMuted}
+            style={[styles.searchInput, { color: colors.text }]}
+            autoCapitalize="none"
+            returnKeyType="search"
+            clearButtonMode="while-editing"
+          />
+          {query.length > 0 ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setQuery('')}
+              hitSlop={8}
+              style={styles.iconHit}
+            >
+              <FontAwesome name="times" size={14} color={colors.textMuted} />
+            </Pressable>
+          ) : null}
+        </View>
+      </View>
+
       {loading && books.length === 0 ? (
         <LoadingBlock />
       ) : (
         <FlatList
+          key={viewMode}
           data={books}
           keyExtractor={(item) => String(item.id)}
-          numColumns={4}
+          numColumns={viewMode === 'grid' ? 4 : 1}
           keyboardDismissMode="on-drag"
           contentContainerStyle={[
             styles.list,
             { paddingBottom: insets.bottom + spacing.xl },
           ]}
-          columnWrapperStyle={books.length > 0 ? styles.row : undefined}
+          columnWrapperStyle={
+            viewMode === 'grid' && books.length > 0 ? styles.row : undefined
+          }
           ListHeaderComponent={
             <View style={styles.header}>
-              <View style={styles.categories}>
-                {CATEGORIES.map(({ id, icon }) => {
-                  const selected = shelf === id;
-                  return (
-                    <Pressable
-                      key={id}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected }}
-                      onPress={() => setShelf(id)}
-                      style={({ pressed }) => [
-                        styles.category,
-                        {
-                          width: categoryWidth,
-                          borderColor: selected ? colors.primary : colors.border,
-                          backgroundColor: colors.surface,
-                          opacity: pressed ? 0.72 : 1,
-                        },
-                      ]}
-                    >
-                      <View
-                        style={[
-                          styles.iconWell,
-                          {
-                            borderColor: selected ? colors.primary : colors.border,
-                            backgroundColor: colors.surfaceElevated,
-                          },
-                        ]}
-                      >
-                        <FontAwesome
-                          name={icon}
-                          size={13}
-                          color={selected ? colors.primary : colors.textSecondary}
-                        />
-                      </View>
-                      <View style={styles.categoryCopy}>
-                        <AppText
-                          variant="caption"
-                          numberOfLines={1}
-                          color={selected ? colors.primary : colors.text}
-                        >
-                          {t(`library.shelves.${id}`)}
-                        </AppText>
-                        <AppText variant="caption" color={colors.textSecondary}>
-                          {shelves[id]?.length ?? 0}
-                        </AppText>
-                      </View>
-                    </Pressable>
-                  );
-                })}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('library.selectShelf')}
+                onPress={() => setShelfOpen(true)}
+                style={({ pressed }) => [
+                  styles.shelfTitle,
+                  { opacity: pressed ? 0.72 : 1 },
+                ]}
+              >
+                <View style={styles.shelfTitleRow}>
+                  <AppText variant="sectionTitle" numberOfLines={1} style={styles.shelfName}>
+                    {t(`library.shelves.${shelf}`)}
+                  </AppText>
+                  <FontAwesome name="chevron-down" size={12} color={colors.accent} />
+                </View>
+                <AppText variant="caption" color={colors.textSecondary}>
+                  {t('library.bookCount', { count: books.length })}
+                </AppText>
+              </Pressable>
+
+              <View style={styles.tools}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t('library.sort')}
+                  onPress={openSortMenu}
+                  hitSlop={8}
+                  style={styles.toolHit}
+                >
+                  <FontAwesome name="sort" size={16} color={colors.accent} />
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    viewMode === 'grid' ? t('library.viewList') : t('library.viewGrid')
+                  }
+                  onPress={() => setViewMode((current) => (current === 'grid' ? 'list' : 'grid'))}
+                  hitSlop={8}
+                  style={styles.toolHit}
+                >
+                  <FontAwesome
+                    name={viewMode === 'grid' ? 'th-large' : 'bars'}
+                    size={15}
+                    color={colors.accent}
+                  />
+                </Pressable>
               </View>
-              <AppText variant="sectionTitle">
-                {t('library.shelfCount', {
-                  label: t(`library.shelves.${shelf}`),
-                  count: books.length,
-                })}
-              </AppText>
             </View>
           }
           ListEmptyComponent={
             loading ? undefined : <EmptyState message={error ?? t('library.empty')} />
           }
-          renderItem={({ item }) => (
-            <BookCard book={item} width={coverWidth} preferUserRating />
-          )}
+          renderItem={({ item }) =>
+            viewMode === 'grid' ? (
+              <BookCard
+                book={item}
+                width={coverWidth}
+                hideAuthor
+                hideRating
+                onLongPress={() => openQuickActions(item)}
+              />
+            ) : (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => router.push(`/book/${item.id}`)}
+                onLongPress={() => openQuickActions(item)}
+                style={({ pressed }) => [
+                  styles.listRow,
+                  { opacity: pressed ? 0.72 : 1 },
+                ]}
+              >
+                <BookCover uri={item.coverUrl} width={40} height={60} />
+                <View style={styles.listMeta}>
+                  <AppText numberOfLines={2}>{item.title}</AppText>
+                  {item.authorName ? (
+                    <AppText variant="caption" color={colors.textSecondary} numberOfLines={1}>
+                      {item.authorName}
+                    </AppText>
+                  ) : null}
+                </View>
+              </Pressable>
+            )
+          }
         />
       )}
+
+      <ShelfPickerSheet
+        visible={shelfOpen}
+        selected={shelf}
+        counts={counts}
+        onSelect={setShelf}
+        onClose={() => setShelfOpen(false)}
+      />
+
+      <ProgressModal
+        visible={!!progressBook}
+        book={progressBook}
+        onClose={() => setProgressBook(null)}
+        onSaved={loadHome}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  list: {
+  searchWrap: {
     paddingHorizontal: spacing.screen,
     paddingTop: spacing.sm,
+    marginBottom: spacing.sm,
   },
-  header: {
-    gap: spacing.sm,
-    marginBottom: spacing.xs,
-  },
-  categories: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-  },
-  category: {
-    minHeight: 52,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radii.md,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.sm,
+  searchField: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-  },
-  iconWell: {
-    width: 28,
-    height: 28,
-    borderRadius: radii.sm,
     borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radii.md,
+    paddingHorizontal: spacing.md,
+    minHeight: 44,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: typography.body.fontSize,
+    paddingVertical: spacing.sm,
+  },
+  iconHit: {
+    minWidth: 32,
+    minHeight: 44,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  categoryCopy: {
+  list: {
+    paddingHorizontal: spacing.screen,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    marginBottom: spacing.md,
+  },
+  shelfTitle: {
     flex: 1,
-    gap: 1,
+    gap: 2,
+  },
+  shelfTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  shelfName: {
+    flexShrink: 1,
+  },
+  tools: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    paddingTop: 4,
+  },
+  toolHit: {
+    minWidth: 36,
+    minHeight: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   row: {
     justifyContent: 'flex-start',
     gap: spacing.sm,
     marginBottom: spacing.sm,
+  },
+  listRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.s12,
+    paddingVertical: spacing.sm,
+  },
+  listMeta: {
+    flex: 1,
+    gap: 2,
   },
   center: {
     flex: 1,

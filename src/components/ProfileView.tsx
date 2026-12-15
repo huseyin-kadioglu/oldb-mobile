@@ -252,7 +252,6 @@ export function ProfileView({ username }: { username?: string }) {
     );
   }
 
-  const name = profile?.profileName || profile?.username || username;
   const avatar = resolveMediaUrl(avatarSource);
   const reading = (profile?.continueReading ?? []).filter(
     (book) => (book.currentPage ?? 0) > 0 && readingBookId(book) != null
@@ -273,6 +272,12 @@ export function ProfileView({ username }: { username?: string }) {
     router.push({ pathname: screen, params: { username: listUser } });
   };
 
+  const displayName = profile?.profileName || profile?.username || username;
+  const usernameHandle = profile?.username;
+  const showUsername =
+    !!usernameHandle &&
+    usernameHandle.trim().toLocaleLowerCase() !== (displayName || '').trim().toLocaleLowerCase();
+
   return (
     <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: colors.background }}
@@ -283,88 +288,92 @@ export function ProfileView({ username }: { username?: string }) {
       contentContainerStyle={styles.padded}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
+      stickyHeaderIndices={[1]}
     >
-      <View style={styles.header}>
-        <Pressable
-          disabled={!own || !editing || busy}
-          onPress={pickAvatar}
-          style={[styles.avatar, { borderColor: colors.accent, backgroundColor: colors.surface }]}
-        >
-          {avatar && !avatarFailed ? (
-            <Image
-              source={{ uri: avatar }}
-              style={styles.avatarImage}
-              contentFit="cover"
-              onError={() => setAvatarFailed(true)}
-            />
-          ) : (
-            <AppText variant="sectionTitle">{initials(name)}</AppText>
-          )}
-        </Pressable>
-        <View style={styles.headerText}>
-          <AppText variant="sectionTitle" numberOfLines={1}>
-            {name}
-          </AppText>
-          {profile?.username ? (
-            <AppText variant="caption" color={colors.textSecondary} numberOfLines={1}>
-              @{profile.username}
-            </AppText>
-          ) : null}
-          <AppText variant="caption" color={colors.textSecondary} numberOfLines={1}>
-            {formatCount(follow?.followerCount ?? 0)} {t('profile.followers').toLocaleLowerCase()}
-            {' · '}
-            {formatCount(follow?.followingCount ?? 0)} {t('profile.following').toLocaleLowerCase()}
-          </AppText>
-        </View>
-        {own ? (
+      <View style={styles.topBlock}>
+        <View style={styles.header}>
           <Pressable
-            onPress={() => {
-              setBio(profile?.bio ?? '');
-              setLocation(profile?.location ?? '');
-              setGoal(profile?.yearlyBookGoal != null ? String(profile.yearlyBookGoal) : '');
-              setEditing(true);
-            }}
-            accessibilityLabel={t('profile.edit')}
-            style={[styles.editIcon, { borderColor: colors.border }]}
+            disabled={!own || !editing || busy}
+            onPress={pickAvatar}
+            style={[styles.avatar, { borderColor: colors.accent, backgroundColor: colors.surface }]}
           >
-            <FontAwesome name="pencil" size={13} color={colors.textSecondary} />
+            {avatar && !avatarFailed ? (
+              <Image
+                source={{ uri: avatar }}
+                style={styles.avatarImage}
+                contentFit="cover"
+                onError={() => setAvatarFailed(true)}
+              />
+            ) : (
+              <AppText style={styles.avatarInitials}>{initials(displayName)}</AppText>
+            )}
           </Pressable>
-        ) : isAuthenticated ? (
-          <Pressable
-            onPress={toggleFollow}
-            disabled={busy}
-            style={[styles.editButton, { borderColor: colors.primary }]}
-          >
-            <AppText variant="caption" color={colors.primary}>
-              {follow?.following ? t('profile.followingState') : t('profile.follow')}
+          <View style={styles.headerText}>
+            <AppText style={styles.displayName} numberOfLines={1}>
+              {displayName}
             </AppText>
-          </Pressable>
-        ) : null}
-      </View>
-      {profile?.bio || profile?.location || own ? (
-        <View style={styles.identityMeta}>
-          {profile?.bio ? (
-            <AppText variant="caption" color={colors.textSecondary}>{profile.bio}</AppText>
-          ) : own ? (
-            <AppText variant="caption" color={colors.textMuted}>{t('profile.noBio')}</AppText>
-          ) : null}
-          {profile?.location ? (
-            <View style={styles.locationRow}>
-              <FontAwesome name="map-marker" size={12} color={colors.textSecondary} />
+            {showUsername ? (
               <AppText variant="caption" color={colors.textSecondary} numberOfLines={1}>
-                {profile.location}
+                @{usernameHandle}
               </AppText>
-            </View>
+            ) : null}
+            <AppText variant="caption" color={colors.textSecondary} numberOfLines={1}>
+              {formatCount(follow?.followerCount ?? 0)} {t('profile.followers').toLocaleLowerCase()}
+              {' · '}
+              {formatCount(follow?.followingCount ?? 0)} {t('profile.following').toLocaleLowerCase()}
+            </AppText>
+          </View>
+          {own ? (
+            <Pressable
+              onPress={() => {
+                setBio(profile?.bio ?? '');
+                setLocation(profile?.location ?? '');
+                setGoal(profile?.yearlyBookGoal != null ? String(profile.yearlyBookGoal) : '');
+                setEditing(true);
+              }}
+              accessibilityLabel={t('profile.edit')}
+              style={[styles.editIcon, { borderColor: colors.border }]}
+            >
+              <FontAwesome name="pencil" size={12} color={colors.textSecondary} />
+            </Pressable>
+          ) : isAuthenticated ? (
+            <Pressable
+              onPress={toggleFollow}
+              disabled={busy}
+              style={[styles.editButton, { borderColor: colors.primary }]}
+            >
+              <AppText variant="caption" color={colors.primary}>
+                {follow?.following ? t('profile.followingState') : t('profile.follow')}
+              </AppText>
+            </Pressable>
           ) : null}
         </View>
-      ) : null}
-      <View style={[styles.stats, { borderColor: colors.border }]}>
-        <Stat label={t('profile.statsBooks')} value={formatCount(profile?.bookRead ?? 0)} />
-        <Stat label={t('profile.thisYear')} value={formatCount(profile?.bookReadThisYear ?? 0)} />
-        <Stat label={t('profile.pages')} value={formatCount(profile?.totalPagesRead ?? 0)} />
-        <Stat label={t('profile.statsStreak')} value={formatCount(profile?.readingStreak ?? 0)} />
+        {profile?.bio || profile?.location ? (
+          <View style={styles.identityMeta}>
+            {profile?.bio ? (
+              <AppText variant="caption" color={colors.textSecondary} numberOfLines={3}>
+                {profile.bio}
+              </AppText>
+            ) : null}
+            {profile?.location ? (
+              <View style={styles.locationRow}>
+                <FontAwesome name="map-marker" size={11} color={colors.textSecondary} />
+                <AppText variant="caption" color={colors.textSecondary} numberOfLines={1}>
+                  {profile.location}
+                </AppText>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+        <View style={[styles.stats, { borderColor: colors.border }]}>
+          <Stat label={t('profile.statsBooks')} value={formatCount(profile?.bookRead ?? 0)} />
+          <Stat label={t('profile.thisYear')} value={formatCount(profile?.bookReadThisYear ?? 0)} />
+          <Stat label={t('profile.pages')} value={formatCount(profile?.totalPagesRead ?? 0)} />
+          <Stat label={t('profile.statsStreak')} value={formatCount(profile?.readingStreak ?? 0)} />
+        </View>
       </View>
-      <View style={[styles.tabs, { borderColor: colors.border }]}>
+
+      <View style={[styles.tabs, { borderColor: colors.border, backgroundColor: colors.background }]}>
         {(
           [
             ['overview', t('profile.overview')],
@@ -459,9 +468,9 @@ export function ProfileView({ username }: { username?: string }) {
             </Pressable>
           ) : null}
           {own || featured.length > 0 ? (
-            <View style={styles.block}>
+            <View style={styles.tightBlock}>
               <View style={styles.rowBetween}>
-                <AppText variant="sectionTitle">{t('profile.favoriteBooks')}</AppText>
+                <AppText style={styles.sectionLabel}>{t('profile.favoriteBooks')}</AppText>
                 {own ? (
                   <Pressable
                     accessibilityRole="button"
@@ -470,7 +479,7 @@ export function ProfileView({ username }: { username?: string }) {
                     hitSlop={8}
                     style={styles.iconHit}
                   >
-                    <FontAwesome name="pencil" size={14} color={colors.textSecondary} />
+                    <FontAwesome name="pencil" size={13} color={colors.textSecondary} />
                   </Pressable>
                 ) : null}
               </View>
@@ -524,8 +533,20 @@ export function ProfileView({ username }: { username?: string }) {
               ))
             : null}
           {reading.length > 0 ? (
-            <View style={styles.block}>
-              <AppText variant="sectionTitle">{t('profile.reading')}</AppText>
+            <View
+              style={[
+                styles.readingPanel,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
+              <View style={styles.readingHead}>
+                <AppText style={styles.sectionLabel}>
+                  {t('profile.reading')}
+                </AppText>
+                <AppText variant="caption" color={colors.textSecondary}>
+                  {t('library.bookCount', { count: reading.length })}
+                </AppText>
+              </View>
               {reading.map((book) => {
                 const id = readingBookId(book);
                 return (
@@ -533,8 +554,13 @@ export function ProfileView({ username }: { username?: string }) {
                     key={String(id)}
                     chevron
                     book={book}
-                    onPressBook={() => id != null && router.push(`/book/${id}`)}
-                    onUpdateProgress={own ? () => setProgressBook(book) : undefined}
+                    onPress={() => {
+                      if (own) {
+                        setProgressBook(book);
+                        return;
+                      }
+                      if (id != null) router.push(`/book/${id}`);
+                    }}
                   />
                 );
               })}
@@ -604,8 +630,8 @@ export function ProfileView({ username }: { username?: string }) {
       ) : null}
 
       {section === 'books' ? (
-        <View style={styles.block}>
-          <Shelf
+        <View style={styles.tightBlock}>
+          <CoverGrid
             title={t('library.shelfCount', {
               label: t('profile.favorites'),
               count: favorites.length,
@@ -615,16 +641,18 @@ export function ProfileView({ username }: { username?: string }) {
               title: book.title,
               coverUrl: book.coverUrl,
             }))}
+            width={slot}
           />
-          <Shelf
+          <CoverGrid
             title={t('library.shelves.shopping')}
             books={shopping.map((book) => ({
               id: book.id,
               title: book.title,
               coverUrl: book.coverUrl,
             }))}
+            width={slot}
           />
-          {featured.length === 0 && shopping.length === 0 ? (
+          {favorites.length === 0 && shopping.length === 0 ? (
             <AppText variant="caption" color={colors.textMuted}>
               {t('library.empty')}
             </AppText>
@@ -829,39 +857,43 @@ function Stat({ label, value }: { label: string; value: string }) {
   const colors = useThemeColors();
   return (
     <View style={styles.stat}>
-      <AppText>{value}</AppText>
-      <AppText variant="caption" color={colors.textSecondary}>
+      <AppText style={styles.statValue}>{value}</AppText>
+      <AppText style={styles.statLabel} color={colors.textSecondary}>
         {label}
       </AppText>
     </View>
   );
 }
 
-function Shelf({
+function CoverGrid({
   title,
   books,
+  width,
 }: {
   title: string;
   books: { id: number; title?: string; coverUrl?: string | null }[];
+  width: number;
 }) {
-  const colors = useThemeColors();
   const router = useRouter();
   if (books.length === 0) return null;
+  const height = Math.round(width * 1.5);
   return (
-    <View style={styles.block}>
-      <AppText variant="sectionTitle">
-        {title}
-      </AppText>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail}>
+    <View style={styles.tightBlock}>
+      <AppText style={styles.sectionLabel}>{title}</AppText>
+      <View style={styles.coverGrid}>
         {books.map((book) => (
-          <Pressable key={book.id} onPress={() => router.push(`/book/${book.id}`)} style={styles.railItem}>
-            <BookCover uri={book.coverUrl} width={72} height={108} />
-            <AppText variant="caption" numberOfLines={2}>
+          <Pressable
+            key={book.id}
+            onPress={() => router.push(`/book/${book.id}`)}
+            style={{ width }}
+          >
+            <BookCover uri={book.coverUrl} width={width} height={height} />
+            <AppText numberOfLines={2} style={styles.coverTitle}>
               {book.title}
             </AppText>
           </Pressable>
         ))}
-      </ScrollView>
+      </View>
     </View>
   );
 }
@@ -869,7 +901,7 @@ function Shelf({
 const styles = StyleSheet.create({
   padded: {
     paddingHorizontal: spacing.screen,
-    paddingTop: spacing.sm,
+    paddingTop: spacing.xs,
     gap: spacing.sm,
     paddingBottom: spacing.xl,
   },
@@ -883,17 +915,48 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     flexShrink: 0,
   },
+  topBlock: {
+    gap: spacing.sm,
+  },
   tabs: {
     flexDirection: 'row',
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   tab: {
     flex: 1,
-    minHeight: 44,
+    minHeight: 40,
     alignItems: 'center',
     justifyContent: 'center',
     borderBottomWidth: 2,
     borderBottomColor: 'transparent',
+  },
+  displayName: {
+    fontFamily: 'Georgia',
+    fontSize: 18,
+    fontWeight: '600',
+  },
+  avatarInitials: {
+    fontFamily: 'Georgia',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  sectionLabel: {
+    fontFamily: 'Georgia',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  coverGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  coverTitle: {
+    fontSize: 11,
+    lineHeight: 13,
+    marginTop: 2,
+  },
+  tightBlock: {
+    gap: spacing.sm,
   },
   quote: {
     fontFamily: 'Georgia',
@@ -927,7 +990,7 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.s12,
+    gap: spacing.sm,
   },
   identityMeta: {
     gap: 2,
@@ -995,38 +1058,47 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   editIcon: {
-    width: 32,
-    height: 32,
+    width: 28,
+    height: 28,
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radii.md,
+    borderRadius: radii.sm,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
   },
   avatar: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    borderWidth: 1,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
   },
   avatarImage: {
-    width: 56,
-    height: 56,
+    width: 42,
+    height: 42,
   },
   stats: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     borderTopWidth: StyleSheet.hairlineWidth,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    paddingVertical: spacing.sm,
+    paddingVertical: spacing.xs,
   },
   stat: {
     alignItems: 'center',
-    gap: 2,
+    gap: 0,
     flex: 1,
+  },
+  statValue: {
+    fontSize: 15,
+    fontWeight: '600',
+    lineHeight: 18,
+  },
+  statLabel: {
+    fontSize: 10,
+    lineHeight: 13,
   },
   weekRow: {
     flexDirection: 'row',
@@ -1044,6 +1116,22 @@ const styles = StyleSheet.create({
   },
   block: {
     gap: spacing.s12,
+  },
+  readingPanel: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radii.lg,
+    padding: spacing.s12,
+    gap: spacing.sm,
+  },
+  readingHead: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  readingTitle: {
+    flex: 1,
+    fontSize: 18,
   },
   genreRow: {
     flexDirection: 'row',

@@ -2,27 +2,33 @@ import { useState } from 'react';
 import {
   Keyboard,
   KeyboardAvoidingView,
+  Linking,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
+  View,
 } from 'react-native';
 import { Link, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
+import { resendActivation } from '@/src/api/apiService';
 import { extractApiErrorMessage } from '@/src/api/client';
-import {
-  AppText,
-  Field,
-  PrimaryButton,
-} from '@/src/components/ui';
+import { AuthBrandHeader } from '@/src/components/AuthBrandHeader';
+import { AppText, Field, PrimaryButton } from '@/src/components/ui';
 import { useAuth } from '@/src/context/AuthContext';
 import { useThemeColors } from '@/src/hooks/useThemeColors';
 import { spacing } from '@/src/theme';
+
+const PRIVACY_URL = process.env.EXPO_PUBLIC_PRIVACY_URL || 'https://oldb.app/privacy';
+const TERMS_URL = process.env.EXPO_PUBLIC_TERMS_URL || 'https://oldb.app/terms';
 
 export default function SignupScreen() {
   const { t } = useTranslation();
   const colors = useThemeColors();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { signUp } = useAuth();
 
   const [fullName, setFullName] = useState('');
@@ -30,8 +36,10 @@ export default function SignupScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [resendLoading, setResendLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+  const [info, setInfo] = useState<string | null>(null);
 
   const onSubmit = async () => {
     Keyboard.dismiss();
@@ -58,14 +66,39 @@ export default function SignupScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <ScrollView
-        contentContainerStyle={styles.container}
+        contentContainerStyle={[
+          styles.container,
+          {
+            paddingTop: Math.max(insets.top, spacing.md),
+            paddingBottom: Math.max(insets.bottom, spacing.lg),
+          },
+        ]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
       >
-        <AppText variant="brand">{t('brand.name')}</AppText>
+        <AuthBrandHeader compact />
         {success ? (
           <>
             <AppText>{t('auth.signupSuccess')}</AppText>
+            {info ? <AppText color={colors.textSecondary}>{info}</AppText> : null}
+            {error ? <AppText color={colors.danger}>{error}</AppText> : null}
+            <PrimaryButton
+              label={t('auth.resendActivation')}
+              loading={resendLoading}
+              onPress={async () => {
+                setResendLoading(true);
+                setError(null);
+                setInfo(null);
+                try {
+                  const result = await resendActivation(email.trim());
+                  setInfo(result.message ?? t('auth.resendActivationSuccess'));
+                } catch (e) {
+                  setError(extractApiErrorMessage(e, t('common.error')));
+                } finally {
+                  setResendLoading(false);
+                }
+              }}
+            />
             <PrimaryButton
               label={t('auth.login')}
               onPress={() => router.replace('/(auth)/login')}
@@ -83,12 +116,14 @@ export default function SignupScreen() {
               label={t('auth.username')}
               value={username}
               onChangeText={setUsername}
+              autoCapitalize="none"
             />
             <Field
               label={t('auth.email')}
               value={email}
               onChangeText={setEmail}
               keyboardType="email-address"
+              autoCapitalize="none"
             />
             <Field
               label={t('auth.password')}
@@ -113,6 +148,21 @@ export default function SignupScreen() {
             </Link>
           </>
         )}
+        <View style={styles.legal}>
+          <Pressable onPress={() => Linking.openURL(PRIVACY_URL)} hitSlop={6}>
+            <AppText variant="caption" color={colors.textMuted}>
+              {t('auth.privacy')}
+            </AppText>
+          </Pressable>
+          <AppText variant="caption" color={colors.textMuted}>
+            ·
+          </AppText>
+          <Pressable onPress={() => Linking.openURL(TERMS_URL)} hitSlop={6}>
+            <AppText variant="caption" color={colors.textMuted}>
+              {t('auth.terms')}
+            </AppText>
+          </Pressable>
+        </View>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -120,7 +170,16 @@ export default function SignupScreen() {
 
 const styles = StyleSheet.create({
   container: {
-    padding: spacing.lg,
+    flexGrow: 1,
+    paddingHorizontal: spacing.screen,
     gap: spacing.md,
+  },
+  legal: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginTop: 'auto' as unknown as number,
+    paddingTop: spacing.lg,
   },
 });

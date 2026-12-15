@@ -278,22 +278,39 @@ export default function HomeScreen() {
         </View>
       </View>
 
-      <AppText variant="sectionTitle">{t('home.currentlyReading')}</AppText>
       {reading.length > 0 ? (
-        reading.map((book) => {
-          const id = readingBookId(book);
-          return (
-            <CurrentlyReadingCard
-              key={String(id)}
-              chevron
-              book={book}
-              onPressBook={() => id != null && router.push(`/book/${id}`)}
-              onUpdateProgress={() => setProgressBook(book)}
-            />
-          );
-        })
+        <View
+          style={[
+            styles.panel,
+            styles.readingPanel,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
+          <View style={styles.readingHead}>
+            <AppText variant="sectionTitle" style={styles.readingTitle}>
+              {t('home.currentlyReading')}
+            </AppText>
+            <AppText variant="caption" color={colors.textSecondary}>
+              {t('library.bookCount', { count: reading.length })}
+            </AppText>
+          </View>
+          {reading.map((book) => {
+            const id = readingBookId(book);
+            return (
+              <CurrentlyReadingCard
+                key={String(id)}
+                chevron
+                book={book}
+                onPress={() => setProgressBook(book)}
+              />
+            );
+          })}
+        </View>
       ) : (
-        <EmptyState message={t('home.noCurrentBook')} />
+        <>
+          <AppText variant="sectionTitle">{t('home.currentlyReading')}</AppText>
+          <EmptyState message={t('home.noCurrentBook')} />
+        </>
       )}
 
       <BookRail title={t('home.editorPicks')} books={feed?.stoaPicks} />
@@ -454,6 +471,19 @@ const styles = StyleSheet.create({
     borderRadius: radii.lg,
     padding: spacing.s12,
     gap: spacing.sm,
+  },
+  readingPanel: {
+    gap: spacing.sm,
+  },
+  readingHead: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  readingTitle: {
+    flex: 1,
+    fontSize: 18,
   },
   statTop: {
     flexDirection: 'row',

@@ -11,13 +11,39 @@ export type SignupRequest = {
 };
 
 export type LoginResponse = {
-  token: string;
+  token?: string;
   expiresIn?: number;
-  username: string;
+  refreshToken?: string;
+  refreshExpiresIn?: number;
+  username?: string;
   profileName?: string;
   role?: string;
+  authProvider?: string | null;
   avatarUrl?: string | null;
   contributionPoint?: number | null;
+  needsUsername?: boolean;
+  registrationToken?: string | null;
+  suggestedName?: string | null;
+  email?: string | null;
+};
+
+export type AccountSettings = {
+  email?: string;
+  username?: string;
+  fullName?: string;
+  authProvider?: string;
+  canChangePassword?: boolean;
+  socialAccount?: boolean;
+};
+
+export type SocialLoginRequest = {
+  provider: 'GOOGLE' | 'APPLE';
+  idToken?: string;
+  nonce?: string;
+  authorizationCode?: string;
+  fullName?: string;
+  username?: string;
+  registrationToken?: string;
 };
 
 export type ContinueReadingBook = {
@@ -361,9 +387,11 @@ export type UserActivityPayload = {
 
 export type SessionUser = {
   token: string;
+  refreshToken?: string;
   username: string;
   profileName?: string;
   role?: string;
+  authProvider?: string;
   email?: string;
   avatarUrl?: string | null;
 };

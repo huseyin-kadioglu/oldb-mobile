@@ -8,19 +8,40 @@ import React, {
 } from 'react';
 
 import { setUnauthorizedHandler } from '@/src/api/client';
-import { createAccount, loginAccount, recordLoginDay } from '@/src/api/apiService';
-import type { LoginRequest, SessionUser, SignupRequest } from '@/src/domain/types';
+import {
+  createAccount,
+  loginAccount,
+  logoutAccount,
+  recordLoginDay,
+  socialLogin,
+} from '@/src/api/apiService';
+import type {
+  LoginRequest,
+  LoginResponse,
+  SessionUser,
+  SignupRequest,
+  SocialLoginRequest,
+} from '@/src/domain/types';
 import {
   clearSession,
+  getRefreshToken,
   loadSession,
   saveSession,
 } from '@/src/storage/secureSession';
+
+type SocialSignInResult = {
+  needsUsername: boolean;
+  registrationToken?: string | null;
+  suggestedName?: string | null;
+  email?: string | null;
+};
 
 type AuthContextValue = {
   user: SessionUser | null;
   isLoading: boolean;
   isAuthenticated: boolean;
   signIn: (payload: LoginRequest) => Promise<void>;
+  signInWithSocial: (payload: SocialLoginRequest) => Promise<SocialSignInResult>;
   signUp: (payload: SignupRequest) => Promise<void>;
   signOut: () => Promise<void>;
   patchUser: (partial: Partial<SessionUser>) => Promise<void>;
@@ -30,11 +51,33 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 let recordedLoginDay = '';
 
+function sessionFromLogin(response: LoginResponse, email?: string | null): SessionUser {
+  if (!response.token || !response.username) {
+    throw new Error('Incomplete login response');
+  }
+  return {
+    token: response.token,
+    refreshToken: response.refreshToken,
+    username: response.username,
+    profileName: response.profileName,
+    role: response.role,
+    authProvider: response.authProvider ?? 'EMAIL',
+    email: email ?? response.email ?? undefined,
+    avatarUrl: response.avatarUrl ?? null,
+  };
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   const signOut = useCallback(async () => {
+    const refreshToken = await getRefreshToken();
+    try {
+      await logoutAccount(refreshToken);
+    } catch {
+      // Still clear local session even if network/revoke fails.
+    }
     await clearSession();
     setUser(null);
   }, []);
@@ -74,16 +117,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signIn = useCallback(async (payload: LoginRequest) => {
     const response = await loginAccount(payload);
-    const next: SessionUser = {
-      token: response.token,
-      username: response.username,
-      profileName: response.profileName,
-      role: response.role,
-      email: payload.email,
-      avatarUrl: response.avatarUrl ?? null,
-    };
+    const next = sessionFromLogin(response, payload.email);
     await saveSession(next);
     setUser(next);
+  }, []);
+
+  const signInWithSocial = useCallback(async (payload: SocialLoginRequest) => {
+    const response = await socialLogin(payload);
+    if (response.needsUsername) {
+      return {
+        needsUsername: true,
+        registrationToken: response.registrationToken,
+        suggestedName: response.suggestedName,
+        email: response.email,
+      };
+    }
+    const next = sessionFromLogin(response, response.email);
+    await saveSession(next);
+    setUser(next);
+    return { needsUsername: false };
   }, []);
 
   const signUp = useCallback(async (payload: SignupRequest) => {
@@ -105,11 +157,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       isLoading,
       isAuthenticated: !!user?.token,
       signIn,
+      signInWithSocial,
       signUp,
       signOut,
       patchUser,
     }),
-    [user, isLoading, signIn, signUp, signOut, patchUser]
+    [user, isLoading, signIn, signInWithSocial, signUp, signOut, patchUser]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

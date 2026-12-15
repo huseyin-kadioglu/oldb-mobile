@@ -4,9 +4,11 @@ import type { SessionUser } from '@/src/domain/types';
 
 const KEYS = {
   token: 'oldb.token',
+  refreshToken: 'oldb.refreshToken',
   username: 'oldb.username',
   profileName: 'oldb.profileName',
   role: 'oldb.role',
+  authProvider: 'oldb.authProvider',
   email: 'oldb.email',
   avatarUrl: 'oldb.avatarUrl',
 } as const;
@@ -47,11 +49,15 @@ async function deleteItem(key: string): Promise<void> {
 
 export async function saveSession(user: SessionUser): Promise<void> {
   await setItem(KEYS.token, user.token);
+  if (user.refreshToken) await setItem(KEYS.refreshToken, user.refreshToken);
+  else await deleteItem(KEYS.refreshToken);
   await setItem(KEYS.username, user.username);
   if (user.profileName) await setItem(KEYS.profileName, user.profileName);
   else await deleteItem(KEYS.profileName);
   if (user.role) await setItem(KEYS.role, user.role);
   else await deleteItem(KEYS.role);
+  if (user.authProvider) await setItem(KEYS.authProvider, user.authProvider);
+  else await deleteItem(KEYS.authProvider);
   if (user.email) await setItem(KEYS.email, user.email);
   else await deleteItem(KEYS.email);
   if (user.avatarUrl) await setItem(KEYS.avatarUrl, user.avatarUrl);
@@ -65,9 +71,11 @@ export async function loadSession(): Promise<SessionUser | null> {
 
   return {
     token,
+    refreshToken: (await getItem(KEYS.refreshToken)) ?? undefined,
     username,
     profileName: (await getItem(KEYS.profileName)) ?? undefined,
     role: (await getItem(KEYS.role)) ?? undefined,
+    authProvider: (await getItem(KEYS.authProvider)) ?? undefined,
     email: (await getItem(KEYS.email)) ?? undefined,
     avatarUrl: (await getItem(KEYS.avatarUrl)) ?? null,
   };
@@ -79,6 +87,15 @@ export async function clearSession(): Promise<void> {
 
 export async function getToken(): Promise<string | null> {
   return getItem(KEYS.token);
+}
+
+export async function getRefreshToken(): Promise<string | null> {
+  return getItem(KEYS.refreshToken);
+}
+
+export async function updateTokens(accessToken: string, refreshToken: string): Promise<void> {
+  await setItem(KEYS.token, accessToken);
+  await setItem(KEYS.refreshToken, refreshToken);
 }
 
 export function getSecureStorePlatformNote(): string {

@@ -5,6 +5,7 @@
 
 import { apiRequest } from '@/src/api/client';
 import type {
+  AccountSettings,
   AppNotification,
   AuthorDetail,
   BadgeProgress,
@@ -24,6 +25,7 @@ import type {
   ReadCheckinHistory,
   SearchSuggestions,
   SignupRequest,
+  SocialLoginRequest,
   UserActivityPayload,
   YearPage,
 } from '@/src/domain/types';
@@ -48,6 +50,61 @@ export async function createAccount(payload: SignupRequest): Promise<unknown> {
     method: 'POST',
     body: payload,
   });
+}
+
+export async function socialLogin(payload: SocialLoginRequest): Promise<LoginResponse> {
+  return apiRequest<LoginResponse>('/api/auth/social', {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export async function refreshAccount(refreshToken: string): Promise<LoginResponse> {
+  return apiRequest<LoginResponse>('/api/auth/refresh', {
+    method: 'POST',
+    body: { refreshToken },
+  });
+}
+
+export async function logoutAccount(refreshToken?: string | null): Promise<void> {
+  await apiRequest('/api/auth/logout', {
+    method: 'POST',
+    body: { refreshToken: refreshToken ?? undefined },
+  });
+}
+
+export async function forgotPassword(email: string): Promise<{ message?: string }> {
+  return apiRequest('/api/auth/forgot-password', {
+    method: 'POST',
+    body: { email },
+  });
+}
+
+export async function resetPassword(payload: {
+  token: string;
+  newPassword: string;
+}): Promise<{ message?: string }> {
+  return apiRequest('/api/auth/reset-password', {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export async function resendActivation(email: string): Promise<{ message?: string }> {
+  return apiRequest('/api/auth/resend-activation', {
+    method: 'POST',
+    body: { email },
+  });
+}
+
+export async function getAuthProviders(): Promise<{
+  google?: boolean;
+  apple?: boolean;
+  appleCodeExchange?: boolean;
+}> {
+  return apiRequest<{ google?: boolean; apple?: boolean; appleCodeExchange?: boolean }>(
+    '/api/auth/providers'
+  );
 }
 
 export async function getProfileSummary(): Promise<ProfileSummary> {
@@ -366,6 +423,24 @@ export async function changePassword(payload: {
 }): Promise<void> {
   await apiRequest('/profile/change-password', {
     method: 'PUT',
+    body: payload,
+    auth: true,
+  });
+}
+
+export async function getAccountSettings(): Promise<AccountSettings> {
+  return apiRequest<AccountSettings>('/profile/account', { auth: true });
+}
+
+export async function deleteAccount(payload: {
+  confirmed: boolean;
+  password?: string;
+  idToken?: string;
+  nonce?: string;
+  authorizationCode?: string;
+}): Promise<void> {
+  await apiRequest('/profile/account', {
+    method: 'DELETE',
     body: payload,
     auth: true,
   });

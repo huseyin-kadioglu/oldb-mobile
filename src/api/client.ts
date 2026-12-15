@@ -1,5 +1,10 @@
 import { API_BASE_URL } from '@/src/api/config';
-import { clearSession, getToken } from '@/src/storage/secureSession';
+import {
+  clearSession,
+  getRefreshToken,
+  getToken,
+  updateTokens,
+} from '@/src/storage/secureSession';
 
 export class ApiError extends Error {
   status?: number;
@@ -21,9 +26,12 @@ type RequestOptions = {
   auth?: boolean;
   signal?: AbortSignal;
   headers?: Record<string, string>;
+  /** Internal: skip silent refresh retry (prevents loops). */
+  _retried?: boolean;
 };
 
 let onUnauthorized: (() => void) | null = null;
+let refreshInFlight: Promise<boolean> | null = null;
 
 export function setUnauthorizedHandler(handler: (() => void) | null) {
   onUnauthorized = handler;
@@ -46,6 +54,20 @@ export function extractApiErrorMessage(
   return fallback;
 }
 
+function isNetworkError(error: unknown): boolean {
+  if (error instanceof TypeError) return true;
+  if (error instanceof ApiError) return false;
+  if (error && typeof error === 'object' && 'message' in error) {
+    const message = String((error as { message?: string }).message ?? '').toLowerCase();
+    return (
+      message.includes('network') ||
+      message.includes('failed to fetch') ||
+      message.includes('network request failed')
+    );
+  }
+  return false;
+}
+
 async function parseBody(response: Response): Promise<unknown> {
   const text = await response.text();
   if (!text) return null;
@@ -56,11 +78,70 @@ async function parseBody(response: Response): Promise<unknown> {
   }
 }
 
+/**
+ * Single-flight refresh. Returns true when a new access token was stored.
+ * Transient network failures return false without clearing the session.
+ * Auth failures clear the session and notify the unauthorized handler.
+ */
+export async function refreshSession(): Promise<boolean> {
+  if (refreshInFlight) {
+    return refreshInFlight;
+  }
+  refreshInFlight = (async () => {
+    const refreshToken = await getRefreshToken();
+    if (!refreshToken) {
+      await clearSession();
+      onUnauthorized?.();
+      return false;
+    }
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken }),
+      });
+      const data = await parseBody(response);
+      if (!response.ok) {
+        if (response.status === 401 || response.status === 403) {
+          await clearSession();
+          onUnauthorized?.();
+        }
+        return false;
+      }
+      const token =
+        typeof data === 'object' && data && 'token' in data
+          ? String((data as { token: string }).token)
+          : '';
+      const nextRefresh =
+        typeof data === 'object' && data && 'refreshToken' in data
+          ? String((data as { refreshToken: string }).refreshToken)
+          : '';
+      if (!token || !nextRefresh) {
+        await clearSession();
+        onUnauthorized?.();
+        return false;
+      }
+      await updateTokens(token, nextRefresh);
+      return true;
+    } catch (error) {
+      if (isNetworkError(error)) {
+        return false;
+      }
+      await clearSession();
+      onUnauthorized?.();
+      return false;
+    }
+  })().finally(() => {
+    refreshInFlight = null;
+  });
+  return refreshInFlight;
+}
+
 export async function apiRequest<T>(
   path: string,
   options: RequestOptions = {}
 ): Promise<T> {
-  const { method = 'GET', body, auth = false, signal, headers = {} } = options;
+  const { method = 'GET', body, auth = false, signal, headers = {}, _retried } = options;
   const finalHeaders: Record<string, string> = { ...headers };
 
   if (body !== undefined && !(body instanceof FormData)) {
@@ -74,23 +155,47 @@ export async function apiRequest<T>(
     }
   }
 
-  const response = await fetch(`${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`, {
-    method,
-    headers: finalHeaders,
-    body:
-      body === undefined
-        ? undefined
-        : body instanceof FormData
-          ? body
-          : JSON.stringify(body),
-    signal,
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`, {
+      method,
+      headers: finalHeaders,
+      body:
+        body === undefined
+          ? undefined
+          : body instanceof FormData
+            ? body
+            : JSON.stringify(body),
+      signal,
+    });
+  } catch (error) {
+    // Transient network — do not clear session / force logout
+    throw error instanceof TypeError
+      ? error
+      : new TypeError(error instanceof Error ? error.message : 'Network request failed');
+  }
 
   const data = await parseBody(response);
 
+  if (response.status === 401 && auth && !_retried) {
+    const refreshed = await refreshSession();
+    if (refreshed) {
+      return apiRequest<T>(path, { ...options, _retried: true });
+    }
+    // refreshSession already cleared session on auth failure; network failure keeps session
+    const stillHasToken = !!(await getToken());
+    throw new ApiError(
+      typeof data === 'object' && data && 'message' in data
+        ? String((data as { message: string }).message)
+        : stillHasToken
+          ? 'Could not reach the server. Is the backend running?'
+          : 'Unauthorized',
+      { status: stillHasToken ? 0 : 401, data }
+    );
+  }
+
   if (response.status === 401) {
-    await clearSession();
-    onUnauthorized?.();
+    // Unauthenticated endpoints (login etc.) — do not wipe an existing session
     throw new ApiError(
       typeof data === 'object' && data && 'message' in data
         ? String((data as { message: string }).message)

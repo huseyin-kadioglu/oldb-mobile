@@ -23,6 +23,7 @@ export function BookCard({
   hideRating,
   showProgress,
   preferUserRating,
+  onLongPress,
 }: {
   book: BookDto;
   width: number;
@@ -30,6 +31,7 @@ export function BookCard({
   hideRating?: boolean;
   showProgress?: boolean;
   preferUserRating?: boolean;
+  onLongPress?: () => void;
 }) {
   const colors = useThemeColors();
   const router = useRouter();
@@ -46,6 +48,8 @@ export function BookCard({
       accessibilityRole="button"
       accessibilityLabel={book.title}
       onPress={() => router.push(`/book/${book.id}`)}
+      onLongPress={onLongPress}
+      delayLongPress={280}
       style={({ pressed }) => [styles.cell, { width, opacity: pressed ? 0.72 : 1 }]}
     >
       <BookCover uri={book.coverUrl} width={width} height={height} />
