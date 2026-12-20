@@ -1,69 +1,46 @@
-import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  FlatList,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
   TextInput,
-  useColorScheme,
   useWindowDimensions,
   View,
 } from 'react-native';
 import { Image } from 'expo-image';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
-import type { ComponentProps } from 'react';
-import { BlurTargetView, BlurView } from 'expo-blur';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
-import { getDiscoverBooks, getSearchSuggestions } from '@/src/api/apiService';
+import {
+  getDiscoverBooks,
+  getDiscoverCollections,
+  getSearchSuggestions,
+} from '@/src/api/apiService';
 import { extractApiErrorMessage } from '@/src/api/client';
 import { resolveMediaUrl } from '@/src/api/config';
-import { BookCard } from '@/src/components/BookCard';
 import {
   AppText,
   BookCover,
   EmptyState,
   LoadingBlock,
 } from '@/src/components/ui';
-import type { BookDto, SearchSuggestions } from '@/src/domain/types';
-import { useReduceMotion } from '@/src/hooks/useReduceMotion';
+import type { BookDto, EditorialShelf, SearchSuggestions } from '@/src/domain/types';
 import { useThemeColors } from '@/src/hooks/useThemeColors';
-import { coverWidthFor } from '@/src/storage/gridColumns';
-import { palette, radii, spacing, typography } from '@/src/theme';
-
-const SORTS = [
-  { id: 'mostRead', icon: 'line-chart' },
-  { id: 'highestRating', icon: 'star-o' },
-  { id: 'mostFavorited', icon: 'heart-o' },
-  { id: 'newest', icon: 'clock-o' },
-] as const satisfies readonly { id: string; icon: ComponentProps<typeof FontAwesome>['name'] }[];
-
-const RATINGS = ['', '3', '4'] as const;
-const LANGS = ['', 'tur', 'eng'] as const;
+import { radii, spacing, typography } from '@/src/theme';
 
 export default function DiscoverScreen() {
   const { t } = useTranslation();
   const colors = useThemeColors();
-  const scheme = useColorScheme();
-  const reduceMotion = useReduceMotion();
   const router = useRouter();
+  const params = useLocalSearchParams<{ genre?: string | string[]; q?: string | string[] }>();
   const inputRef = useRef<{ blur: () => void } | null>(null);
-  const blurTarget = useRef<ComponentRef<typeof View> | null>(null);
   const { width } = useWindowDimensions();
-  const coverWidth = coverWidthFor(width, 4, spacing.screen, spacing.sm);
+  const cardGap = spacing.sm;
+  const cardWidth = (width - spacing.screen * 2 - cardGap) / 2;
 
   const [query, setQuery] = useState('');
   const [debounced, setDebounced] = useState('');
-  const [sort, setSort] = useState<(typeof SORTS)[number]['id']>('mostRead');
-  const [filtersOpen, setFiltersOpen] = useState(false);
-  const [genre, setGenre] = useState('');
-  const [authorName, setAuthorName] = useState('');
-  const [authorId, setAuthorId] = useState<number | null>(null);
-  const [minRating, setMinRating] = useState<(typeof RATINGS)[number]>('');
-  const [language, setLanguage] = useState<(typeof LANGS)[number]>('');
-  const [editorChoice, setEditorChoice] = useState(false);
   const [suggestions, setSuggestions] = useState<SearchSuggestions | null>(null);
   const [suggestLoading, setSuggestLoading] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
@@ -73,11 +50,48 @@ export default function DiscoverScreen() {
   const [allTotal, setAllTotal] = useState(0);
   const [allLoading, setAllLoading] = useState(false);
 
-  const [books, setBooks] = useState<BookDto[]>([]);
-  const [page, setPage] = useState(0);
-  const [last, setLast] = useState(false);
+  const [collections, setCollections] = useState<EditorialShelf[]>([]);
+  const [catalogTotal, setCatalogTotal] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const rawGenre = params.genre;
+    const genre = Array.isArray(rawGenre) ? rawGenre[0] : rawGenre;
+    const rawQ = params.q;
+    const q = Array.isArray(rawQ) ? rawQ[0] : rawQ;
+    if ((typeof genre === 'string' && genre.trim()) || (typeof q === 'string' && q.trim())) {
+      router.replace({
+        pathname: '/discover/catalog',
+        params: {
+          ...(typeof genre === 'string' && genre.trim() ? { genre: genre.trim() } : {}),
+          ...(typeof q === 'string' && q.trim() ? { q: q.trim() } : {}),
+        },
+      });
+    }
+  }, [params.genre, params.q, router]);
+
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      const [shelfResult, catalog] = await Promise.all([
+        getDiscoverCollections(),
+        getDiscoverBooks({ page: 0, size: 1 }).catch(() => null),
+      ]);
+      setCollections(shelfResult.items ?? []);
+      setCatalogTotal(catalog?.totalElements ?? null);
+    } catch (e) {
+      setError(extractApiErrorMessage(e, t('common.error')));
+    } finally {
+      setLoading(false);
+    }
+  }, [t]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load])
+  );
 
   useEffect(() => {
     const id = setTimeout(() => setDebounced(query.trim()), 350);
@@ -89,39 +103,6 @@ export default function DiscoverScreen() {
     setAllBooks([]);
     setAllTotal(0);
   }, [debounced]);
-
-  const load = useCallback(
-    async (pageIndex: number, append: boolean) => {
-      setError(null);
-      if (!append) setLoading(true);
-      try {
-        const result = await getDiscoverBooks({
-          sort,
-          genre: genre.trim() || undefined,
-          author: authorId ? undefined : authorName.trim() || undefined,
-          authorId: authorId ?? undefined,
-          minRating: minRating || undefined,
-          language: language || undefined,
-          editorChoice: editorChoice || undefined,
-          page: pageIndex,
-          size: 24,
-        });
-        const next = result.content ?? [];
-        setBooks((prev) => (append ? [...prev, ...next] : next));
-        setPage(pageIndex);
-        setLast(!!result.last);
-      } catch (e) {
-        setError(extractApiErrorMessage(e, t('common.error')));
-      } finally {
-        setLoading(false);
-      }
-    },
-    [authorId, authorName, editorChoice, genre, language, minRating, sort, t]
-  );
-
-  useEffect(() => {
-    load(0, false);
-  }, [load]);
 
   useEffect(() => {
     if (debounced.length < 2) {
@@ -170,20 +151,6 @@ export default function DiscoverScreen() {
       setAllLoading(false);
     }
   };
-
-  const clearFilters = () => {
-    setGenre('');
-    setAuthorName('');
-    setAuthorId(null);
-    setMinRating('');
-    setLanguage('');
-    setEditorChoice(false);
-  };
-
-  const chip = (selected: boolean) => ({
-    borderColor: selected ? colors.accent : colors.border,
-    backgroundColor: colors.surfaceElevated,
-  });
 
   const bookHits = (suggestions?.books ?? [])
     .filter((book, index, list) => list.findIndex((item) => item.id === book.id) === index)
@@ -234,10 +201,7 @@ export default function DiscoverScreen() {
               }}
               value={query}
               onChangeText={setQuery}
-              onFocus={() => {
-                setSearchFocused(true);
-                setFiltersOpen(false);
-              }}
+              onFocus={() => setSearchFocused(true)}
               placeholder={t('discover.searchPlaceholder')}
               placeholderTextColor={colors.textMuted}
               style={[styles.searchInput, { color: colors.text }]}
@@ -268,173 +232,52 @@ export default function DiscoverScreen() {
         </View>
       </View>
 
-      <BlurTargetView
-        ref={blurTarget}
+      <ScrollView
         pointerEvents={searchOpen ? 'none' : 'auto'}
-        style={{ flex: 1 }}
+        contentContainerStyle={styles.hub}
       >
-      <View style={styles.sortRow}>
-        {SORTS.map((item) => {
-          const selected = sort === item.id;
-          return (
-            <Pressable
-              key={item.id}
-              accessibilityRole="button"
-              accessibilityState={{ selected }}
-              onPress={() => setSort(item.id)}
-              style={[
-                styles.sortButton,
-                {
-                  borderColor: selected ? colors.accent : colors.border,
-                  backgroundColor: selected ? colors.accent : 'transparent',
-                },
-              ]}
-            >
-              <FontAwesome
-                name={item.icon}
-                size={12}
-                color={selected ? palette.darkBrown : colors.textSecondary}
-              />
-              <AppText
-                variant="caption"
-                numberOfLines={1}
-                style={styles.sortLabel}
-                color={selected ? palette.darkBrown : colors.text}
-              >
-                {t(`discover.sort.${item.id}`)}
-              </AppText>
-            </Pressable>
-          );
-        })}
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={t('discover.filters')}
-          onPress={() => setFiltersOpen((open) => !open)}
-          style={[
-            styles.filterButton,
-            {
-              borderColor: filtersOpen ? colors.accent : colors.border,
-              backgroundColor: filtersOpen ? colors.accent : 'transparent',
-            },
-          ]}
+          onPress={() => router.push('/discover/catalog')}
+          style={[styles.allBooks, { backgroundColor: colors.surface, borderColor: colors.border }]}
         >
-          <FontAwesome
-            name="sliders"
-            size={14}
-            color={filtersOpen ? palette.darkBrown : colors.textSecondary}
-          />
+          <FontAwesome name="book" size={14} color={colors.accent} />
+          <AppText style={styles.allBooksLabel}>{t('discover.allBooks')}</AppText>
+          {catalogTotal != null ? (
+            <AppText variant="caption" color={colors.textSecondary}>
+              {t('library.bookCount', { count: catalogTotal })}
+            </AppText>
+          ) : null}
+          <FontAwesome name="chevron-right" size={12} color={colors.textMuted} />
         </Pressable>
-      </View>
 
-      <Modal
-        visible={filtersOpen}
-        transparent
-        animationType={reduceMotion ? 'none' : 'fade'}
-        onRequestClose={() => setFiltersOpen(false)}
-      >
-        <Pressable
-          style={[styles.filterBackdrop, { backgroundColor: colors.overlay }]}
-          onPress={() => setFiltersOpen(false)}
-        >
-        <Pressable
-          style={[styles.filters, { backgroundColor: colors.surface, borderColor: colors.border }]}
-          onPress={() => undefined}
-        >
-          <TextInput
-            value={genre}
-            onChangeText={setGenre}
-            placeholder={t('discover.genre')}
-            placeholderTextColor={colors.textMuted}
-            style={[
-              styles.search,
-              {
-                borderColor: colors.border,
-                color: colors.text,
-                backgroundColor: colors.surfaceElevated,
-              },
-            ]}
-          />
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-            {RATINGS.map((value) => (
-              <Pressable
-                key={value || 'any'}
-                onPress={() => setMinRating(value)}
-                style={[styles.chip, chip(minRating === value)]}
-              >
-                <AppText variant="caption" color={minRating === value ? colors.primary : colors.text}>
-                  {t(`discover.minRating.${value || 'any'}`)}
-                </AppText>
-              </Pressable>
-            ))}
-            {LANGS.map((value) => (
-              <Pressable
-                key={value || 'any-lang'}
-                onPress={() => setLanguage(value)}
-                style={[styles.chip, chip(language === value)]}
-              >
-                <AppText variant="caption" color={language === value ? colors.primary : colors.text}>
-                  {t(`discover.lang.${value || 'any'}`)}
-                </AppText>
-              </Pressable>
-            ))}
-            <Pressable
-              onPress={() => setEditorChoice((value) => !value)}
-              style={[styles.chip, chip(editorChoice)]}
-            >
-              <AppText variant="caption" color={editorChoice ? colors.primary : colors.text}>
-                {t('discover.editorChoice')}
-              </AppText>
-            </Pressable>
-            <Pressable onPress={clearFilters} style={[styles.chip, chip(false)]}>
-              <AppText variant="caption">{t('discover.clearFilters')}</AppText>
-            </Pressable>
-          </ScrollView>
-        </Pressable>
-        </Pressable>
-      </Modal>
-
-      {authorId ? (
-        <Pressable onPress={() => { setAuthorId(null); setAuthorName(''); }} style={styles.activeAuthor}>
-          <AppText variant="caption" color={colors.accent}>
-            {t('discover.author')}: {authorName}
-          </AppText>
-        </Pressable>
-      ) : null}
-
-      {loading && books.length === 0 ? (
-        <LoadingBlock />
-      ) : (
-        <FlatList
-          key="discover-4"
-          data={books}
-          keyExtractor={(item) => String(item.id)}
-          numColumns={4}
-          keyboardDismissMode="on-drag"
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={styles.list}
-          columnWrapperStyle={books.length > 0 ? styles.row : undefined}
-          onEndReached={() => {
-            if (!loading && !last) load(page + 1, true);
-          }}
-          ListEmptyComponent={<EmptyState message={error ?? t('discover.empty')} />}
-          renderItem={({ item }) => <BookCard book={item} width={coverWidth} />}
-        />
-      )}
-      </BlurTargetView>
+        <AppText variant="sectionTitle">{t('discover.collections')}</AppText>
+        {loading ? <LoadingBlock /> : null}
+        {error ? <EmptyState message={error} /> : null}
+        {!loading && !error && collections.length === 0 ? (
+          <EmptyState message={t('discover.collectionsEmpty')} />
+        ) : null}
+        <View style={styles.grid}>
+          {collections.map((shelf) => (
+            <CollectionCard
+              key={shelf.id}
+              shelf={shelf}
+              width={cardWidth}
+              onPress={() =>
+                router.push({ pathname: '/collection/[id]', params: { id: String(shelf.id) } })
+              }
+            />
+          ))}
+        </View>
+      </ScrollView>
 
       {searchOpen ? (
-        <View style={[styles.overlay, { top: searchBottom }]}>
-          <BlurView
-            intensity={32}
-            tint={scheme === 'dark' ? 'dark' : 'light'}
-            blurMethod="dimezisBlurView"
-            blurTarget={blurTarget}
-            style={StyleSheet.absoluteFill}
-          />
-          <View
-            pointerEvents="none"
-            style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }]}
-          />
+        <View
+          style={[
+            styles.overlay,
+            { top: searchBottom, backgroundColor: colors.background },
+          ]}
+        >
           <ScrollView
             style={styles.overlayScroll}
             keyboardShouldPersistTaps="handled"
@@ -528,6 +371,62 @@ export default function DiscoverScreen() {
   );
 }
 
+function CollectionCard({
+  shelf,
+  width,
+  onPress,
+}: {
+  shelf: EditorialShelf;
+  width: number;
+  onPress: () => void;
+}) {
+  const colors = useThemeColors();
+  const covers = (shelf.books ?? [])
+    .map((book) => book.coverUrl)
+    .filter((url): url is string => !!url)
+    .slice(0, 4);
+  const height = Math.round(width * 0.72);
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={shelf.title}
+      onPress={onPress}
+      style={({ pressed }) => [{ width, opacity: pressed ? 0.86 : 1, gap: spacing.xs }]}
+    >
+      <View
+        style={[
+          styles.coverCard,
+          { height, backgroundColor: colors.surface, borderColor: colors.border },
+        ]}
+      >
+        {covers.length === 0 ? (
+          <View style={styles.coverFallback}>
+            <FontAwesome name="bookmark" size={22} color={colors.textMuted} />
+          </View>
+        ) : covers.length === 1 ? (
+          <CoverFill uri={covers[0]} />
+        ) : (
+          <View style={styles.mosaic}>
+            {covers.map((uri, index) => (
+              <View key={`${shelf.id}-${index}`} style={styles.mosaicCell}>
+                <CoverFill uri={uri} />
+              </View>
+            ))}
+          </View>
+        )}
+      </View>
+      <AppText numberOfLines={2}>{shelf.title}</AppText>
+    </Pressable>
+  );
+}
+
+function CoverFill({ uri }: { uri: string }) {
+  const resolved = resolveMediaUrl(uri);
+  if (!resolved) return null;
+  return <Image source={{ uri: resolved }} style={styles.coverFill} contentFit="cover" />;
+}
+
 const styles = StyleSheet.create({
   searchWrap: {
     paddingHorizontal: spacing.screen,
@@ -565,76 +464,51 @@ const styles = StyleSheet.create({
     minHeight: 44,
     justifyContent: 'center',
   },
-  search: {
+  hub: {
+    paddingHorizontal: spacing.screen,
+    paddingBottom: spacing.xxl,
+    gap: spacing.md,
+  },
+  allBooks: {
+    minHeight: 48,
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radii.md,
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    fontSize: typography.body.fontSize,
-  },
-  sortRow: {
     flexDirection: 'row',
-    alignItems: 'stretch',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.screen,
-    marginBottom: spacing.sm,
-  },
-  sortButton: {
-    flex: 1,
-    minHeight: 44,
-    minWidth: 0,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radii.md,
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 2,
-    paddingHorizontal: 4,
-    paddingVertical: spacing.xs,
-  },
-  sortLabel: {
-    fontSize: 11,
-    lineHeight: 14,
-  },
-  filterButton: {
-    width: 40,
-    minHeight: 44,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radii.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  chipScroll: {
-    flexGrow: 0,
-    maxHeight: 44,
-    marginBottom: spacing.xs,
-  },
-  chips: {
-    alignItems: 'center',
-    paddingHorizontal: spacing.screen,
     gap: spacing.sm,
   },
-  chip: {
-    minHeight: 36,
-    justifyContent: 'center',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radii.md,
-    paddingHorizontal: spacing.s12,
-  },
-  filterBackdrop: {
+  allBooksLabel: {
     flex: 1,
-    justifyContent: 'flex-end',
   },
-  filters: {
-    paddingHorizontal: spacing.screen,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.lg,
-    borderTopLeftRadius: radii.md,
-    borderTopRightRadius: radii.md,
-    borderWidth: StyleSheet.hairlineWidth,
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: spacing.sm,
   },
-  activeAuthor: {
-    paddingHorizontal: spacing.md,
+  coverCard: {
+    borderRadius: radii.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
+  },
+  coverFallback: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  coverFill: {
+    width: '100%',
+    height: '100%',
+  },
+  mosaic: {
+    flex: 1,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  mosaicCell: {
+    width: '50%',
+    height: '50%',
+    overflow: 'hidden',
   },
   overlay: {
     position: 'absolute',
@@ -692,18 +566,5 @@ const styles = StyleSheet.create({
   portraitImage: {
     width: 36,
     height: 36,
-  },
-  list: {
-    paddingHorizontal: spacing.screen,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.xxl,
-  },
-  row: {
-    justifyContent: 'flex-start',
-    gap: spacing.sm,
-    marginBottom: spacing.xs,
-  },
-  cell: {
-    gap: spacing.xs,
   },
 });

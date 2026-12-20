@@ -7,6 +7,7 @@ import { Keyboard, useColorScheme } from 'react-native';
 import 'react-native-reanimated';
 
 import { AuthProvider, useAuth } from '@/src/context/AuthContext';
+import { DataRefreshProvider } from '@/src/context/DataRefreshContext';
 import '@/src/i18n';
 import { getThemeColors } from '@/src/theme';
 
@@ -64,6 +65,8 @@ function RootNavigator() {
           }}
         />
         <Stack.Screen name="author/[id]" options={{ title: '', presentation: 'card' }} />
+        <Stack.Screen name="discover/catalog" options={{ title: '', presentation: 'card' }} />
+        <Stack.Screen name="collection/[id]" options={{ title: '', presentation: 'card' }} />
         <Stack.Screen name="year/[year]" options={{ title: '', presentation: 'card' }} />
         <Stack.Screen name="settings/index" options={{ title: '', presentation: 'card' }} />
         <Stack.Screen name="settings/edit-profile" options={{ title: '', presentation: 'card' }} />
@@ -82,6 +85,7 @@ function RootNavigator() {
         <Stack.Screen name="reviews/[username]" options={{ title: '', presentation: 'card' }} />
         <Stack.Screen name="history/[username]" options={{ title: '', presentation: 'card' }} />
         <Stack.Screen name="activity/[username]" options={{ title: '', presentation: 'card' }} />
+        <Stack.Screen name="admin" options={{ headerShown: false }} />
       </Stack>
     </>
   );
@@ -90,7 +94,9 @@ function RootNavigator() {
 export default function RootLayout() {
   return (
     <AuthProvider>
-      <RootNavigator />
+      <DataRefreshProvider>
+        <RootNavigator />
+      </DataRefreshProvider>
     </AuthProvider>
   );
 }

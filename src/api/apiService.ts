@@ -15,7 +15,10 @@ import type {
   DailyReadCheckin,
   DiscoverPage,
   FollowStats,
+  BookStoreLink,
   HomeFeed,
+  RankedShelf,
+  EditorialShelf,
   LoginRequest,
   LoginResponse,
   FeaturedBook,
@@ -46,8 +49,13 @@ export async function loginAccount(payload: LoginRequest): Promise<LoginResponse
   });
 }
 
-export async function createAccount(payload: SignupRequest): Promise<unknown> {
-  return apiRequest('/api/auth/signup', {
+export type SignupResponse = {
+  message?: string;
+  status?: 'CREATED' | 'ACTIVATION_RESENT';
+};
+
+export async function createAccount(payload: SignupRequest): Promise<SignupResponse> {
+  return apiRequest<SignupResponse>('/api/auth/signup', {
     method: 'POST',
     body: payload,
   });
@@ -184,6 +192,32 @@ export async function getHomeFeed(): Promise<HomeFeed> {
   return apiRequest<HomeFeed>('/home', { auth: true });
 }
 
+export async function getDiscoverCollections(): Promise<{ items?: EditorialShelf[] }> {
+  return apiRequest('/discover/collections');
+}
+
+export async function getDiscoverCollection(id: number): Promise<EditorialShelf> {
+  return apiRequest(`/discover/collections/${id}`);
+}
+
+export async function getBestsellerRanking(
+  listType: 'WEEKLY' | 'MONTHLY'
+): Promise<{ available: boolean; shelf: RankedShelf | null }> {
+  return apiRequest(`/rankings/bestsellers/${listType}`);
+}
+
+export async function getMostReadRanking(
+  period: 'month' | 'year'
+): Promise<{ available: boolean; shelf: RankedShelf | null }> {
+  return apiRequest(`/rankings/most-read?period=${period}`);
+}
+
+export async function getBookStoreLinks(
+  bookId: number
+): Promise<{ links: BookStoreLink[]; affiliateDisclosure?: boolean }> {
+  return apiRequest(`/books/${bookId}/store-links`);
+}
+
 export async function getReadCheckins(
   username: string,
   range = 'week'
@@ -284,6 +318,11 @@ export async function searchUsers(query: string, limit = 20): Promise<UserDiscov
     limit: String(limit),
   });
   return apiRequest<UserDiscovery[]>(`/users/search?${params}`, { auth: true });
+}
+
+export async function getSuggestedUsers(limit = 20): Promise<UserDiscovery[]> {
+  const params = new URLSearchParams({ limit: String(limit) });
+  return apiRequest<UserDiscovery[]>(`/users/suggested?${params}`, { auth: true });
 }
 
 export async function getFollowers(username: string, limit = 40): Promise<UserDiscovery[]> {
@@ -394,6 +433,29 @@ export async function toggleShelfStatus(payload: {
   actionType: string;
 }): Promise<unknown> {
   return apiRequest('/userActivity/ghostMenu', {
+    method: 'POST',
+    body: payload,
+    auth: true,
+  });
+}
+
+export type ShoppingBulkOperation = 'TRANSFER_TO_LIBRARY' | 'REMOVE_FROM_SHOPPING';
+
+export type ShoppingBulkResult = {
+  operation: ShoppingBulkOperation | string;
+  transferred?: number[];
+  alreadyInLibrary?: number[];
+  removedFromShopping?: number[];
+  skipped?: number[];
+  requested?: number;
+  succeeded?: number;
+};
+
+export async function bulkShoppingAction(payload: {
+  operation: ShoppingBulkOperation;
+  bookIds: number[];
+}): Promise<ShoppingBulkResult> {
+  return apiRequest<ShoppingBulkResult>('/userActivity/shopping/bulk', {
     method: 'POST',
     body: payload,
     auth: true,
@@ -516,6 +578,99 @@ export async function blockUser(username: string): Promise<{ blocked: boolean }>
 
 export async function unblockUser(username: string): Promise<{ blocked: boolean }> {
   return apiRequest(`/blocks/${encodeURIComponent(username)}`, {
+    method: 'DELETE',
+    auth: true,
+  });
+}
+
+export async function listEditorialShelves(): Promise<{ items?: EditorialShelf[] }> {
+  return apiRequest('/admin/catalog/editorial-shelves', { auth: true });
+}
+
+export async function getEditorialShelf(id: number): Promise<EditorialShelf> {
+  return apiRequest(`/admin/catalog/editorial-shelves/${id}`, { auth: true });
+}
+
+export async function createEditorialShelf(
+  payload: Partial<EditorialShelf>
+): Promise<EditorialShelf> {
+  return apiRequest('/admin/catalog/editorial-shelves', {
+    method: 'POST',
+    body: payload,
+    auth: true,
+  });
+}
+
+export async function updateEditorialShelf(
+  id: number,
+  payload: Partial<EditorialShelf>
+): Promise<EditorialShelf> {
+  return apiRequest(`/admin/catalog/editorial-shelves/${id}`, {
+    method: 'PUT',
+    body: payload,
+    auth: true,
+  });
+}
+
+export async function replaceEditorialShelfItems(
+  id: number,
+  items: { bookId: number; position: number }[]
+): Promise<EditorialShelf> {
+  return apiRequest(`/admin/catalog/editorial-shelves/${id}/items`, {
+    method: 'PUT',
+    body: items,
+    auth: true,
+  });
+}
+
+export async function publishEditorialShelf(id: number): Promise<EditorialShelf> {
+  return apiRequest(`/admin/catalog/editorial-shelves/${id}/publish`, {
+    method: 'POST',
+    auth: true,
+  });
+}
+
+export async function unpublishEditorialShelf(id: number): Promise<EditorialShelf> {
+  return apiRequest(`/admin/catalog/editorial-shelves/${id}/unpublish`, {
+    method: 'POST',
+    auth: true,
+  });
+}
+
+export async function searchEditorialShelfBooks(
+  q: string
+): Promise<{ items?: { id: number; title?: string; authorName?: string | null; coverUrl?: string | null }[] }> {
+  const params = new URLSearchParams({ q });
+  return apiRequest(`/admin/catalog/editorial-shelves/search-books?${params}`, { auth: true });
+}
+
+export async function getStoreLinkGaps(
+  missing = 'ANY',
+  limit = 50
+): Promise<{ items?: Array<Record<string, unknown>> }> {
+  const params = new URLSearchParams({ missing, limit: String(limit) });
+  return apiRequest(`/admin/catalog/store-links/gaps?${params}`, { auth: true });
+}
+
+export async function listCatalogStoreLinks(
+  bookId: number
+): Promise<{ links?: BookStoreLink[] }> {
+  return apiRequest(`/admin/catalog/books/${bookId}/store-links`, { auth: true });
+}
+
+export async function upsertCatalogStoreLink(
+  bookId: number,
+  payload: { storeCode: string; productUrl: string; isbn?: string | null; active?: boolean }
+): Promise<BookStoreLink> {
+  return apiRequest(`/admin/catalog/books/${bookId}/store-links`, {
+    method: 'POST',
+    body: payload,
+    auth: true,
+  });
+}
+
+export async function deleteCatalogStoreLink(linkId: number): Promise<void> {
+  await apiRequest(`/admin/catalog/store-links/${linkId}`, {
     method: 'DELETE',
     auth: true,
   });

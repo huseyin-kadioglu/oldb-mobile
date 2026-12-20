@@ -30,32 +30,34 @@ export function UserDiscoveryRow({ user, onPress, onFollowToggle, followBusy }: 
   const following = !!user.following;
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.row,
-        { borderBottomColor: colors.border, opacity: pressed ? 0.78 : 1 },
-      ]}
-    >
-      <View style={[styles.avatar, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-        {avatar ? (
-          <Image source={{ uri: avatar }} style={styles.avatarImage} contentFit="cover" />
-        ) : (
-          <AppText style={styles.initials}>{initials(label)}</AppText>
-        )}
-      </View>
-      <View style={styles.meta}>
-        <AppText numberOfLines={1} style={styles.name}>
-          {label}
-        </AppText>
-        {handle ? (
-          <AppText variant="caption" color={colors.textSecondary} numberOfLines={1}>
-            @{handle}
+    <View style={[styles.row, { borderBottomColor: colors.border }]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        onPress={onPress}
+        style={({ pressed }) => [styles.identity, { opacity: pressed ? 0.78 : 1 }]}
+      >
+        <View style={[styles.avatar, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          {avatar ? (
+            <Image source={{ uri: avatar }} style={styles.avatarImage} contentFit="cover" />
+          ) : (
+            <AppText style={styles.initials}>{initials(label)}</AppText>
+          )}
+        </View>
+        <View style={styles.meta}>
+          <AppText numberOfLines={1} style={styles.name}>
+            {label}
           </AppText>
-        ) : null}
-      </View>
+          {handle ? (
+            <AppText variant="caption" color={colors.textSecondary} numberOfLines={1}>
+              @{handle}
+              {user.followerCount != null
+                ? ` · ${t('discovery.followerCount', { count: user.followerCount })}`
+                : ''}
+            </AppText>
+          ) : null}
+        </View>
+      </Pressable>
       {onFollowToggle && handle ? (
         <Pressable
           accessibilityRole="button"
@@ -78,7 +80,7 @@ export function UserDiscoveryRow({ user, onPress, onFollowToggle, followBusy }: 
           </AppText>
         </Pressable>
       ) : null}
-    </Pressable>
+    </View>
   );
 }
 
@@ -89,6 +91,13 @@ const styles = StyleSheet.create({
     gap: spacing.s12,
     paddingVertical: spacing.s12,
     borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  identity: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.s12,
+    minWidth: 0,
   },
   avatar: {
     width: 40,

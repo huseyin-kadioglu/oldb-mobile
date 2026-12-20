@@ -20,6 +20,7 @@ import {
 import { extractApiErrorMessage } from '@/src/api/client';
 import { CurrentlyReadingCard } from '@/src/components/CurrentlyReadingCard';
 import { ProgressModal } from '@/src/components/ProgressModal';
+import { RankedBookRail } from '@/src/components/RankedBookRail';
 import {
   AppText,
   BookCover,
@@ -30,7 +31,9 @@ import {
   SecondaryButton,
 } from '@/src/components/ui';
 import { useAuth } from '@/src/context/AuthContext';
+import { useDataRefresh } from '@/src/context/DataRefreshContext';
 import {
+  isCurrentlyReading,
   readingBookId,
   type CommunityBook,
   type CommunityReview,
@@ -57,6 +60,7 @@ export default function HomeScreen() {
   const colors = useThemeColors();
   const router = useRouter();
   const { user, isAuthenticated } = useAuth();
+  const { generation, invalidate } = useDataRefresh();
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -104,11 +108,16 @@ export default function HomeScreen() {
     useCallback(() => {
       setLoading(true);
       load();
-    }, [load])
+    }, [load, generation])
   );
 
   const reading = (profile?.continueReading ?? []).filter(
-    (book) => (book.currentPage ?? 0) > 0 && readingBookId(book) != null
+    (book) =>
+      readingBookId(book) != null &&
+      isCurrentlyReading({
+        currentPage: book.currentPage,
+        readingStartedAt: book.readingStartedAt,
+      })
   );
 
   const year = new Date().getFullYear();
@@ -181,58 +190,44 @@ export default function HomeScreen() {
 
       {error ? <AppText color={colors.danger}>{error}</AppText> : null}
 
-      <View style={styles.statRow}>
-        <View
-          style={[
-            styles.panel,
-            styles.statCard,
-            { backgroundColor: colors.surface, borderColor: colors.border },
-          ]}
-        >
-          <View style={styles.statTop}>
-            <IconWell name="fire" />
-            <View style={styles.statCopy}>
-              <AppText variant="caption" color={colors.textSecondary}>
-                {t('home.streak')}
-              </AppText>
-              <AppText variant="bookTitle">
-                {t('home.streakDays', { count: formatCount(streak) })}
-              </AppText>
-            </View>
+      <View
+        style={[
+          styles.panel,
+          { backgroundColor: colors.surface, borderColor: colors.border },
+        ]}
+      >
+        <View style={styles.statTop}>
+          <IconWell name="fire" />
+          <View style={styles.statCopy}>
+            <AppText variant="caption" color={colors.textSecondary}>
+              {t('home.dailyReading')}
+            </AppText>
+            <AppText variant="bookTitle">
+              {t('home.streakDays', { count: formatCount(streak) })}
+            </AppText>
+          </View>
+          <View style={styles.goalCopy}>
+            <AppText variant="caption" color={colors.textSecondary}>
+              {t('home.yearlyGoal', { year })}
+            </AppText>
+            {goal > 0 ? (
+              <View style={styles.goalLine}>
+                <AppText variant="bookTitle" numberOfLines={1} style={styles.goalRatio}>
+                  {t('home.goalRatio', {
+                    read: formatCount(readThisYear),
+                    goal: formatCount(goal),
+                  })}
+                </AppText>
+                <AppText variant="caption" color={colors.textMuted}>
+                  {t('home.percent', { value: goalPercent })}
+                </AppText>
+              </View>
+            ) : (
+              <AppText variant="bookTitle">{t('home.noGoal')}</AppText>
+            )}
           </View>
         </View>
-        <View
-          style={[
-            styles.panel,
-            styles.statCard,
-            { backgroundColor: colors.surface, borderColor: colors.border },
-          ]}
-        >
-          <View style={styles.statTop}>
-            <IconWell name="dot-circle-o" />
-            <View style={styles.statCopy}>
-              <AppText variant="caption" color={colors.textSecondary}>
-                {t('home.yearlyGoal', { year })}
-              </AppText>
-              {goal > 0 ? (
-                <View style={styles.goalLine}>
-                  <AppText variant="bookTitle" numberOfLines={1} style={styles.goalRatio}>
-                    {t('home.goalRatio', {
-                      read: formatCount(readThisYear),
-                      goal: formatCount(goal),
-                    })}
-                  </AppText>
-                  <AppText variant="caption" color={colors.textMuted}>
-                    {t('home.percent', { value: goalPercent })}
-                  </AppText>
-                </View>
-              ) : (
-                <AppText variant="bookTitle">{t('home.noGoal')}</AppText>
-              )}
-            </View>
-          </View>
-          {goal > 0 ? <ProgressBar value={goalPercent} compact /> : null}
-        </View>
+        {goal > 0 ? <ProgressBar value={goalPercent} compact /> : null}
       </View>
 
       <View
@@ -310,6 +305,14 @@ export default function HomeScreen() {
         <>
           <AppText variant="sectionTitle">{t('home.currentlyReading')}</AppText>
           <EmptyState message={t('home.noCurrentBook')} />
+          <PrimaryButton
+            label={t('home.startFromDiscover')}
+            onPress={() => router.push('/(tabs)/discover')}
+          />
+          <SecondaryButton
+            label={t('home.openLibrary')}
+            onPress={() => router.push('/(tabs)/library')}
+          />
         </>
       )}
 
@@ -338,13 +341,50 @@ export default function HomeScreen() {
       />
       <BookRail title={t('home.becauseYouRead')} books={feed?.becauseYouRead} />
       <BookRail title={t('home.discussed')} books={feed?.discussed} />
+      {(feed?.editorialShelves ?? []).map((shelf) => (
+        <BookRail
+          key={shelf.id}
+          title={shelf.title || t('home.editorialShelf')}
+          subtitle={shelf.description || undefined}
+          books={shelf.books}
+          onSeeAll={() =>
+            router.push({ pathname: '/collection/[id]', params: { id: String(shelf.id) } })
+          }
+        />
+      ))}
+
+      {/* Curated bestsellers + OLDB most-read — below personal rails so they don't dominate */}
+      <RankedBookRail
+        shelf={feed?.bestsellersWeekly}
+        titleFallback={t('home.bestsellersWeekly')}
+        seeAllHref="/ranking/bestsellers-weekly"
+      />
+      <RankedBookRail
+        shelf={feed?.bestsellersMonthly}
+        titleFallback={t('home.bestsellersMonthly')}
+        seeAllHref="/ranking/bestsellers-monthly"
+      />
+      <RankedBookRail
+        shelf={feed?.mostReadThisMonth}
+        titleFallback={t('home.mostReadMonth')}
+        seeAllHref="/ranking/most-read-month"
+      />
+      <RankedBookRail
+        shelf={feed?.mostReadThisYear}
+        titleFallback={t('home.mostReadYear')}
+        seeAllHref="/ranking/most-read-year"
+      />
+
       <ReviewRail reviews={feed?.popularReviews} />
 
       <ProgressModal
         visible={!!progressBook}
         book={progressBook}
         onClose={() => setProgressBook(null)}
-        onSaved={load}
+        onSaved={async () => {
+          await load();
+          invalidate(['home', 'library', 'profile', 'book', 'author']);
+        }}
       />
     </ScrollView>
   );
@@ -459,13 +499,6 @@ const styles = StyleSheet.create({
     gap: spacing.lg,
     paddingBottom: spacing.xxl,
   },
-  statRow: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-  },
-  statCard: {
-    flex: 1,
-  },
   panel: {
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radii.lg,
@@ -493,6 +526,11 @@ const styles = StyleSheet.create({
   statCopy: {
     flex: 1,
     gap: 2,
+  },
+  goalCopy: {
+    alignItems: 'flex-end',
+    gap: 2,
+    maxWidth: '46%',
   },
   goalLine: {
     flexDirection: 'row',

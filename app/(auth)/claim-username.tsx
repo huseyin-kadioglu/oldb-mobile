@@ -91,6 +91,7 @@ export default function ClaimUsernameScreen() {
           autoCapitalize="none"
           returnKeyType="go"
           onSubmitEditing={onSubmit}
+          hint={t('auth.usernameHint')}
         />
         {error ? <AppText color={colors.danger}>{error}</AppText> : null}
         <PrimaryButton

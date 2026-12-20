@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
 import { forgotPassword } from '@/src/api/apiService';
-import { extractApiErrorMessage } from '@/src/api/client';
+import { ApiError, extractApiErrorMessage } from '@/src/api/client';
 import { AuthBrandHeader } from '@/src/components/AuthBrandHeader';
 import { AppText, Field, PrimaryButton } from '@/src/components/ui';
 import { useThemeColors } from '@/src/hooks/useThemeColors';
@@ -37,9 +37,19 @@ export default function ForgotPasswordScreen() {
     setMessage(null);
     try {
       const result = await forgotPassword(email.trim());
-      setMessage(result.message ?? t('auth.forgotSuccess'));
+      const next = result.message ?? t('auth.forgotSuccess');
+      const lower = next.toLowerCase();
+      if (lower.includes('smtp') || lower.includes('gönderilemedi')) {
+        setError(next);
+      } else {
+        setMessage(next);
+      }
     } catch (e) {
-      setError(extractApiErrorMessage(e, t('common.error')));
+      if (e instanceof TypeError || (e instanceof ApiError && e.status === 0)) {
+        setError(t('auth.networkError'));
+      } else {
+        setError(extractApiErrorMessage(e, t('common.error')));
+      }
     } finally {
       setLoading(false);
     }

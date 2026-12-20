@@ -121,8 +121,6 @@ export default function ActivityScreen() {
                   <EmptyState message={error} />
                   <SecondaryButton label={t('common.retry')} onPress={() => load(0, true)} />
                 </>
-              ) : followingAnyone ? (
-                <EmptyState message={t('activity.empty')} />
               ) : (
                 <View style={styles.emptyDiscover}>
                   <View
@@ -133,13 +131,13 @@ export default function ActivityScreen() {
                   >
                     <FontAwesome name="users" size={28} color={colors.textMuted} />
                   </View>
-                  <AppText style={styles.emptyTitle}>{t('discovery.emptyTitle')}</AppText>
+                  <AppText style={styles.emptyTitle}>{t('activity.emptyTitle')}</AppText>
                   <AppText
                     variant="caption"
                     color={colors.textSecondary}
                     style={styles.emptyBody}
                   >
-                    {t('discovery.emptyBody')}
+                    {followingAnyone ? t('activity.emptyFollowing') : t('activity.emptyBody')}
                   </AppText>
                   <PrimaryButton
                     label={t('discovery.findReaders')}

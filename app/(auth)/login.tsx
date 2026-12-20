@@ -13,15 +13,12 @@ import { Link, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
-import { getAuthProviders } from '@/src/api/apiService';
-import { extractApiErrorMessage } from '@/src/api/client';
+import { getAuthProviders, resendActivation } from '@/src/api/apiService';
+import { ApiError, extractApiErrorMessage } from '@/src/api/client';
 import {
   explainSocialUnavailable,
   isAppleClientConfigured,
-  isGoogleClientConfigured,
   promptAppleSignIn,
-  promptGoogleSignIn,
-  useGoogleAuthRequest,
   type SocialAuthResult,
 } from '@/src/auth/socialAuth';
 import { AuthBrandHeader } from '@/src/components/AuthBrandHeader';
@@ -34,22 +31,29 @@ import { spacing } from '@/src/theme';
 const PRIVACY_URL = process.env.EXPO_PUBLIC_PRIVACY_URL || 'https://oldb.app/privacy';
 const TERMS_URL = process.env.EXPO_PUBLIC_TERMS_URL || 'https://oldb.app/terms';
 
+function authErrorMessage(error: unknown, fallback: string, network: string): string {
+  if (error instanceof TypeError) return network;
+  if (error instanceof ApiError && error.status === 0) return network;
+  return extractApiErrorMessage(error, fallback);
+}
+
 export default function LoginScreen() {
   const { t } = useTranslation();
   const colors = useThemeColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { signIn, signInWithSocial } = useAuth();
-  const [, , promptAsync] = useGoogleAuthRequest();
 
   const [mode, setMode] = useState<'welcome' | 'email'>('welcome');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [resendLoading, setResendLoading] = useState(false);
   const [loadingProvider, setLoadingProvider] = useState<'GOOGLE' | 'APPLE' | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [showGoogle, setShowGoogle] = useState(__DEV__ && isGoogleClientConfigured());
-  const [showApple, setShowApple] = useState(__DEV__ && isAppleClientConfigured());
+  const [info, setInfo] = useState<string | null>(null);
+  const [inactive, setInactive] = useState(false);
+  const [showApple, setShowApple] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -57,18 +61,9 @@ export default function LoginScreen() {
       try {
         const providers = await getAuthProviders();
         if (!mounted) return;
-        const googleOk = !!providers.google && isGoogleClientConfigured();
-        const appleOk = !!providers.apple && isAppleClientConfigured();
-        // Production: only show providers that are fully configured on both sides.
-        // Dev: also surface buttons when local client IDs exist so setup gaps are obvious.
-        setShowGoogle(__DEV__ ? isGoogleClientConfigured() || googleOk : googleOk);
-        setShowApple(__DEV__ ? isAppleClientConfigured() || appleOk : appleOk);
+        setShowApple(!!providers.apple && isAppleClientConfigured());
       } catch {
-        if (!mounted) return;
-        if (!__DEV__) {
-          setShowGoogle(false);
-          setShowApple(false);
-        }
+        if (mounted) setShowApple(false);
       }
     })();
     return () => {
@@ -99,26 +94,9 @@ export default function LoginScreen() {
     router.replace('/(tabs)');
   };
 
-  const onGoogle = async () => {
-    setError(null);
-    setLoadingProvider('GOOGLE');
-    try {
-      const result = await promptGoogleSignIn(promptAsync as never);
-      if (result.status === 'cancelled') return;
-      if (result.status === 'unavailable') {
-        explainSocialUnavailable('GOOGLE', result.reason);
-        return;
-      }
-      await finishSocial(result);
-    } catch (e) {
-      setError(extractApiErrorMessage(e, t('common.error')));
-    } finally {
-      setLoadingProvider(null);
-    }
-  };
-
   const onApple = async () => {
     setError(null);
+    setInfo(null);
     setLoadingProvider('APPLE');
     try {
       const result = await promptAppleSignIn();
@@ -129,7 +107,7 @@ export default function LoginScreen() {
       }
       await finishSocial(result);
     } catch (e) {
-      setError(extractApiErrorMessage(e, t('common.error')));
+      setError(authErrorMessage(e, t('common.error'), t('auth.networkError')));
     } finally {
       setLoadingProvider(null);
     }
@@ -139,13 +117,33 @@ export default function LoginScreen() {
     Keyboard.dismiss();
     setLoading(true);
     setError(null);
+    setInfo(null);
+    setInactive(false);
     try {
       await signIn({ email: email.trim(), password });
       router.replace('/(tabs)');
     } catch (e) {
-      setError(extractApiErrorMessage(e, t('common.error')));
+      if (e instanceof ApiError && e.code === 'ACCOUNT_INACTIVE') {
+        setInactive(true);
+        setError(e.message || t('auth.inactiveAccount'));
+      } else {
+        setError(authErrorMessage(e, t('common.error'), t('auth.networkError')));
+      }
     } finally {
       setLoading(false);
+    }
+  };
+
+  const onResend = async () => {
+    setResendLoading(true);
+    setInfo(null);
+    try {
+      const result = await resendActivation(email.trim());
+      setInfo(result.message ?? t('auth.resendActivationSuccess'));
+    } catch (e) {
+      setError(authErrorMessage(e, t('common.error'), t('auth.networkError')));
+    } finally {
+      setResendLoading(false);
     }
   };
 
@@ -174,9 +172,9 @@ export default function LoginScreen() {
             {error ? <AppText color={colors.danger}>{error}</AppText> : null}
             <SocialAuthButtons
               loadingProvider={loadingProvider}
-              showGoogle={showGoogle}
+              showGoogle={false}
               showApple={showApple}
-              onGoogle={onGoogle}
+              onGoogle={() => undefined}
               onApple={onApple}
               onEmail={() => {
                 setError(null);
@@ -201,14 +199,25 @@ export default function LoginScreen() {
               secureTextEntry
               returnKeyType="go"
               onSubmitEditing={onEmailSubmit}
+              showPasswordLabel={t('auth.showPassword')}
+              hidePasswordLabel={t('auth.hidePassword')}
             />
             {error ? <AppText color={colors.danger}>{error}</AppText> : null}
+            {info ? <AppText color={colors.textSecondary}>{info}</AppText> : null}
             <PrimaryButton
               label={t('auth.login')}
               onPress={onEmailSubmit}
               loading={loading}
               disabled={!email || !password}
             />
+            {inactive ? (
+              <PrimaryButton
+                label={t('auth.resendActivation')}
+                onPress={onResend}
+                loading={resendLoading}
+                disabled={!email.trim()}
+              />
+            ) : null}
             <Link href="/(auth)/forgot-password" style={{ color: colors.primary, minHeight: 44 }}>
               {t('auth.forgotPassword')}
             </Link>
@@ -218,6 +227,8 @@ export default function LoginScreen() {
             <Pressable
               onPress={() => {
                 setError(null);
+                setInfo(null);
+                setInactive(false);
                 setMode('welcome');
               }}
               hitSlop={8}

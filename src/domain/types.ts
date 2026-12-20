@@ -57,9 +57,19 @@ export type ContinueReadingBook = {
   currentPage?: number | null;
   pageCount?: number | null;
   progressPercent?: number | null;
+  readingStartedAt?: string | null;
   updatedAt?: string | null;
   lastUpdated?: string | null;
 };
+
+/** Şu an okuyorum: sayfa > 0 veya readingStartedAt (sayfa 0 ile başlama). */
+export function isCurrentlyReading(book: {
+  currentPage?: number | null;
+  readingStartedAt?: string | null;
+}): boolean {
+  if (book.readingStartedAt) return true;
+  return (book.currentPage ?? 0) > 0;
+}
 
 export function readingBookId(book: ContinueReadingBook): number | null {
   const id = book.bookId ?? book.id;
@@ -81,6 +91,7 @@ export type ProfileSummary = {
   bio?: string | null;
   location?: string | null;
   avatarUrl?: string | null;
+  pendingAvatarUrl?: string | null;
   readingStreak?: number | null;
   loginStreak?: number | null;
   yearlyBookGoal?: number | null;
@@ -213,6 +224,7 @@ export type UserDiscovery = {
   profileName?: string;
   avatarUrl?: string | null;
   following?: boolean | null;
+  followerCount?: number | null;
 };
 
 export type SearchSuggestions = {
@@ -264,6 +276,7 @@ export type BookDto = {
   ratingCount?: number | null;
   publicationYear?: number | null;
   currentPage?: number | null;
+  readingStartedAt?: string | null;
   liked?: boolean;
   favourite?: boolean;
   favorite?: boolean;
@@ -311,6 +324,69 @@ export type CommunityBook = {
   authorName?: string | null;
 };
 
+export type RankedBook = {
+  rank: number;
+  id: number;
+  title?: string;
+  coverUrl?: string | null;
+  authorId?: number | null;
+  authorName?: string | null;
+  publicationYear?: number | null;
+  uniqueReaders?: number | null;
+};
+
+export type RankedShelf = {
+  kind?: 'BESTSELLER' | 'MOST_READ' | string;
+  period?: string;
+  listId?: number | null;
+  title?: string;
+  sourceName?: string | null;
+  sourceUrl?: string | null;
+  rankingMethod?: 'MANUAL_CURATED' | 'COMMUNITY_ACTIVITY' | string;
+  sourceKind?: 'SINGLE' | 'MULTI' | string;
+  periodStart?: string | null;
+  periodEnd?: string | null;
+  updatedAt?: string | null;
+  items?: RankedBook[];
+};
+
+export type BookStoreLink = {
+  id?: number;
+  bookId?: number;
+  storeCode: string;
+  storeName?: string;
+  productUrl: string;
+  isbn?: string | null;
+  /** Known edition hint only (e.g. ISBN); never invented. */
+  secondaryText?: string | null;
+  active?: boolean;
+  affiliateDisclosure?: boolean;
+  priceAmount?: number | null;
+  priceCurrency?: string | null;
+};
+
+export type EditorialShelf = {
+  id: number;
+  title?: string;
+  description?: string | null;
+  sortOrder?: number;
+  startsOn?: string | null;
+  endsOn?: string | null;
+  status?: string;
+  placement?: 'HOME' | 'DISCOVER' | 'BOTH' | string;
+  collectionUrl?: string | null;
+  itemCount?: number;
+  items?: {
+    id?: number;
+    bookId: number;
+    position?: number;
+    title?: string | null;
+    authorName?: string | null;
+    coverUrl?: string | null;
+  }[];
+  books?: CommunityBook[];
+};
+
 export type HomeFeed = {
   stoaPicks?: CommunityBook[];
   discussed?: CommunityBook[];
@@ -321,7 +397,17 @@ export type HomeFeed = {
   fromFavoriteGenres?: CommunityBook[];
   favoriteGenreLabel?: string | null;
   becauseYouRead?: CommunityBook[];
+  bestsellersWeekly?: RankedShelf | null;
+  bestsellersMonthly?: RankedShelf | null;
+  mostReadThisMonth?: RankedShelf | null;
+  mostReadThisYear?: RankedShelf | null;
+  editorialShelves?: EditorialShelf[];
 };
+
+export function isStaffRole(role?: string | null): boolean {
+  const value = String(role || '').toUpperCase();
+  return value === 'ADMIN' || value === 'MODERATOR';
+}
 
 export type CommunityReview = {
   bookId?: number;
@@ -396,6 +482,8 @@ export type UserActivityPayload = {
   readDate?: string | null;
   comment?: string | null;
   currentPage?: number | null;
+  /** READLIST: true=Şu an okuyorum, false=Okuyacağım */
+  currentlyReading?: boolean | null;
   libraryFormat?: 'PHYSICAL' | 'PDF' | null;
 };
 

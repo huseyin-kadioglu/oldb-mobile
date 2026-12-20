@@ -47,12 +47,19 @@ import {
   SecondaryButton,
 } from '@/src/components/ui';
 import { useAuth } from '@/src/context/AuthContext';
+import { useDataRefresh } from '@/src/context/DataRefreshContext';
 import {
   finishedActivities,
   reviewsByDate,
   activityFeed,
 } from '@/src/domain/profileLists';
-import { readingBookId, type BookDto, type ContinueReadingBook, type FeaturedBook } from '@/src/domain/types';
+import {
+  isCurrentlyReading,
+  readingBookId,
+  type BookDto,
+  type ContinueReadingBook,
+  type FeaturedBook,
+} from '@/src/domain/types';
 import type {
   FollowStats,
   ProfileActivity,
@@ -95,6 +102,7 @@ export function ProfileView({ username }: { username?: string }) {
   const colors = useThemeColors();
   const router = useRouter();
   const { user, isAuthenticated, patchUser } = useAuth();
+  const { generation, invalidate } = useDataRefresh();
   const own = !username || username === user?.username;
 
   const [profile, setProfile] = useState<ProfileSummary | null>(null);
@@ -163,7 +171,7 @@ export function ProfileView({ username }: { username?: string }) {
     useCallback(() => {
       setLoading(true);
       load();
-    }, [load])
+    }, [load, generation])
   );
 
   const saveProfile = async () => {
@@ -214,7 +222,12 @@ export function ProfileView({ username }: { username?: string }) {
         type: asset.mimeType || 'image/jpeg',
       });
       setProfile(next);
-      if (next.avatarUrl) await patchUser({ avatarUrl: next.avatarUrl });
+      if (next.avatarUrl && !next.pendingAvatarUrl) {
+        await patchUser({ avatarUrl: next.avatarUrl });
+      }
+      if (next.pendingAvatarUrl) {
+        setError(null);
+      }
     } catch (e) {
       setError(extractApiErrorMessage(e, t('common.error')));
     } finally {
@@ -256,8 +269,14 @@ export function ProfileView({ username }: { username?: string }) {
   }
 
   const avatar = resolveMediaUrl(avatarSource);
+  const pendingAvatar = resolveMediaUrl(own ? profile?.pendingAvatarUrl : null);
   const reading = (profile?.continueReading ?? []).filter(
-    (book) => (book.currentPage ?? 0) > 0 && readingBookId(book) != null
+    (book) =>
+      readingBookId(book) != null &&
+      isCurrentlyReading({
+        currentPage: book.currentPage,
+        readingStartedAt: book.readingStartedAt,
+      })
   );
   const favorites = shelfFavorites ?? uniqueBooks(profile?.favoriteBooks ?? []);
   const reviewList = reviewsByDate(profile?.reviews ?? []);
@@ -370,6 +389,11 @@ export function ProfileView({ username }: { username?: string }) {
             <AppText style={styles.displayName} numberOfLines={1}>
               {displayName}
             </AppText>
+            {own && pendingAvatar ? (
+              <AppText variant="caption" color={colors.accent}>
+                {t('book.avatarPending')}
+              </AppText>
+            ) : null}
             {showUsername ? (
               <AppText variant="caption" color={colors.textSecondary} numberOfLines={1}>
                 @{usernameHandle}
@@ -758,7 +782,10 @@ export function ProfileView({ username }: { username?: string }) {
         visible={!!progressBook}
         book={progressBook}
         onClose={() => setProgressBook(null)}
-        onSaved={load}
+        onSaved={async () => {
+          await load();
+          invalidate(['home', 'library', 'profile', 'book', 'author']);
+        }}
       />
       <FeaturedBooksSheet
         visible={pickerOpen}

@@ -18,8 +18,10 @@ import { extractApiErrorMessage } from '@/src/api/client';
 import { resolveMediaUrl } from '@/src/api/config';
 import { BookCard } from '@/src/components/BookCard';
 import { BookComments, revealScroller } from '@/src/components/BookComments';
+import { ExpandableText } from '@/src/components/ExpandableText';
 import { AppText, LoadingBlock, ProgressBar, SecondaryButton } from '@/src/components/ui';
 import { useAuth } from '@/src/context/AuthContext';
+import { useDataRefresh } from '@/src/context/DataRefreshContext';
 import type { AuthorDetail, BookDto } from '@/src/domain/types';
 import { useThemeColors } from '@/src/hooks/useThemeColors';
 import i18n from '@/src/i18n';
@@ -122,6 +124,7 @@ export default function AuthorScreen() {
   const { t } = useTranslation();
   const colors = useThemeColors();
   const { user, isAuthenticated } = useAuth();
+  const { generation } = useDataRefresh();
   const listRef = useRef<FlatList<BookDto>>(null);
   const listOffset = useRef(0);
   const request = useRef(0);
@@ -161,7 +164,7 @@ export default function AuthorScreen() {
       Keyboard.dismiss();
       setLoading(true);
       load();
-    }, [load])
+    }, [load, generation])
   );
 
   const works = useMemo(
@@ -257,9 +260,11 @@ export default function AuthorScreen() {
           </View>
           <View style={styles.block}>
             <AppText variant="sectionTitle">{t('author.about')}</AppText>
-            <AppText color={colors.textSecondary}>
-              {author.description?.trim() || t('author.bioEmpty')}
-            </AppText>
+            {author.description?.trim() ? (
+              <ExpandableText key={author.id} text={author.description.trim()} collapsedLines={4} />
+            ) : (
+              <AppText color={colors.textSecondary}>{t('author.bioEmpty')}</AppText>
+            )}
           </View>
           <CollectionBar
             label={t('author.readBar')}

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -9,6 +9,7 @@ import {
   ViewStyle,
   TextStyle,
 } from 'react-native';
+import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { Image } from 'expo-image';
 
 import { resolveMediaUrl } from '@/src/api/config';
@@ -36,17 +37,20 @@ export function AppText({
   color,
   style,
   numberOfLines,
+  onTextLayout,
 }: {
   children: React.ReactNode;
   variant?: keyof typeof typography;
   color?: string;
   style?: TextStyle;
   numberOfLines?: number;
+  onTextLayout?: (event: { nativeEvent: { lines: unknown[] } }) => void;
 }) {
   const colors = useThemeColors();
   return (
     <Text
       numberOfLines={numberOfLines}
+      onTextLayout={onTextLayout}
       style={[typography[variant], { color: color ?? colors.text }, style]}
     >
       {children}
@@ -132,6 +136,9 @@ export function Field({
   multiline,
   returnKeyType,
   onSubmitEditing,
+  hint,
+  showPasswordLabel,
+  hidePasswordLabel,
 }: {
   label: string;
   value: string;
@@ -143,36 +150,64 @@ export function Field({
   multiline?: boolean;
   returnKeyType?: 'done' | 'next' | 'go';
   onSubmitEditing?: () => void;
+  hint?: string;
+  showPasswordLabel?: string;
+  hidePasswordLabel?: string;
 }) {
   const colors = useThemeColors();
+  const [visible, setVisible] = useState(false);
+  const hidden = !!secureTextEntry && !visible;
   return (
     <View style={{ gap: spacing.xs }}>
       <AppText variant="label" color={colors.textSecondary}>
         {label}
       </AppText>
-      <TextInput
-        value={value}
-        onChangeText={onChangeText}
-        secureTextEntry={secureTextEntry}
-        autoCapitalize={autoCapitalize}
-        keyboardType={keyboardType}
-        placeholder={placeholder}
-        placeholderTextColor={colors.textMuted}
-        multiline={multiline}
-        returnKeyType={returnKeyType}
-        onSubmitEditing={onSubmitEditing}
-        blurOnSubmit={!multiline}
-        textAlignVertical={multiline ? 'top' : 'center'}
-        style={[
-          styles.input,
-          multiline ? styles.inputMultiline : null,
-          {
-            backgroundColor: colors.surfaceElevated,
-            borderColor: colors.border,
-            color: colors.text,
-          },
-        ]}
-      />
+      <View>
+        <TextInput
+          value={value}
+          onChangeText={onChangeText}
+          secureTextEntry={hidden}
+          autoCapitalize={autoCapitalize}
+          keyboardType={keyboardType}
+          placeholder={placeholder}
+          placeholderTextColor={colors.textMuted}
+          multiline={multiline}
+          returnKeyType={returnKeyType}
+          onSubmitEditing={onSubmitEditing}
+          blurOnSubmit={!multiline}
+          textAlignVertical={multiline ? 'top' : 'center'}
+          style={[
+            styles.input,
+            multiline ? styles.inputMultiline : null,
+            secureTextEntry ? styles.inputWithToggle : null,
+            {
+              backgroundColor: colors.surfaceElevated,
+              borderColor: colors.border,
+              color: colors.text,
+            },
+          ]}
+        />
+        {secureTextEntry ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={visible ? hidePasswordLabel : showPasswordLabel}
+            onPress={() => setVisible((v) => !v)}
+            hitSlop={8}
+            style={styles.passwordToggle}
+          >
+            <FontAwesome
+              name={visible ? 'eye-slash' : 'eye'}
+              size={16}
+              color={colors.textSecondary}
+            />
+          </Pressable>
+        ) : null}
+      </View>
+      {hint ? (
+        <AppText variant="caption" color={colors.textMuted}>
+          {hint}
+        </AppText>
+      ) : null}
     </View>
   );
 }
@@ -283,6 +318,18 @@ const styles = StyleSheet.create({
   inputMultiline: {
     minHeight: 96,
     textAlignVertical: 'top',
+  },
+  inputWithToggle: {
+    paddingRight: 44,
+  },
+  passwordToggle: {
+    position: 'absolute',
+    right: 12,
+    top: 0,
+    bottom: 0,
+    justifyContent: 'center',
+    minWidth: 32,
+    minHeight: 44,
   },
   cover: {
     borderRadius: radii.cover,

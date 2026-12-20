@@ -99,6 +99,9 @@ export default function ResetPasswordScreen() {
               onChangeText={setPassword}
               secureTextEntry
               returnKeyType="next"
+              hint={t('auth.passwordHint')}
+              showPasswordLabel={t('auth.showPassword')}
+              hidePasswordLabel={t('auth.hidePassword')}
             />
             <Field
               label={t('auth.confirmPassword')}
@@ -107,6 +110,8 @@ export default function ResetPasswordScreen() {
               secureTextEntry
               returnKeyType="go"
               onSubmitEditing={onSubmit}
+              showPasswordLabel={t('auth.showPassword')}
+              hidePasswordLabel={t('auth.hidePassword')}
             />
             {error ? <AppText color={colors.danger}>{error}</AppText> : null}
             <PrimaryButton

@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
 import { resendActivation } from '@/src/api/apiService';
-import { extractApiErrorMessage } from '@/src/api/client';
+import { ApiError, extractApiErrorMessage } from '@/src/api/client';
 import { AuthBrandHeader } from '@/src/components/AuthBrandHeader';
 import { AppText, Field, PrimaryButton } from '@/src/components/ui';
 import { useAuth } from '@/src/context/AuthContext';
@@ -23,6 +23,18 @@ import { spacing } from '@/src/theme';
 
 const PRIVACY_URL = process.env.EXPO_PUBLIC_PRIVACY_URL || 'https://oldb.app/privacy';
 const TERMS_URL = process.env.EXPO_PUBLIC_TERMS_URL || 'https://oldb.app/terms';
+
+function authErrorMessage(error: unknown, fallback: string, network: string): string {
+  if (error instanceof TypeError) return network;
+  if (error instanceof ApiError && error.status === 0) return network;
+  return extractApiErrorMessage(error, fallback);
+}
+
+function mailLooksFailed(message: string | undefined): boolean {
+  if (!message) return false;
+  const lower = message.toLowerCase();
+  return lower.includes('gönderilemedi') || lower.includes('smtp') || lower.includes('could not');
+}
 
 export default function SignupScreen() {
   const { t } = useTranslation();
@@ -39,22 +51,31 @@ export default function SignupScreen() {
   const [resendLoading, setResendLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+  const [mailFailed, setMailFailed] = useState(false);
+  const [resultMessage, setResultMessage] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
 
   const onSubmit = async () => {
     Keyboard.dismiss();
+    if (password.length < 8) {
+      setError(t('auth.passwordTooShort'));
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
-      await signUp({
+      const result = await signUp({
         fullName: fullName.trim(),
         username: username.trim(),
         email: email.trim(),
         password,
       });
+      const message = result.message ?? t('auth.signupSuccess');
+      setResultMessage(message);
+      setMailFailed(mailLooksFailed(message));
       setSuccess(true);
     } catch (e) {
-      setError(extractApiErrorMessage(e, t('common.error')));
+      setError(authErrorMessage(e, t('common.error'), t('auth.networkError')));
     } finally {
       setLoading(false);
     }
@@ -79,7 +100,9 @@ export default function SignupScreen() {
         <AuthBrandHeader compact />
         {success ? (
           <>
-            <AppText>{t('auth.signupSuccess')}</AppText>
+            <AppText color={mailFailed ? colors.danger : colors.text}>
+              {resultMessage ?? t('auth.signupSuccess')}
+            </AppText>
             {info ? <AppText color={colors.textSecondary}>{info}</AppText> : null}
             {error ? <AppText color={colors.danger}>{error}</AppText> : null}
             <PrimaryButton
@@ -91,9 +114,14 @@ export default function SignupScreen() {
                 setInfo(null);
                 try {
                   const result = await resendActivation(email.trim());
-                  setInfo(result.message ?? t('auth.resendActivationSuccess'));
+                  const message = result.message ?? t('auth.resendActivationSuccess');
+                  if (mailLooksFailed(message)) {
+                    setError(message);
+                  } else {
+                    setInfo(message);
+                  }
                 } catch (e) {
-                  setError(extractApiErrorMessage(e, t('common.error')));
+                  setError(authErrorMessage(e, t('common.error'), t('auth.networkError')));
                 } finally {
                   setResendLoading(false);
                 }
@@ -117,6 +145,7 @@ export default function SignupScreen() {
               value={username}
               onChangeText={setUsername}
               autoCapitalize="none"
+              hint={t('auth.usernameHint')}
             />
             <Field
               label={t('auth.email')}
@@ -132,6 +161,9 @@ export default function SignupScreen() {
               secureTextEntry
               returnKeyType="go"
               onSubmitEditing={onSubmit}
+              hint={t('auth.passwordHint')}
+              showPasswordLabel={t('auth.showPassword')}
+              hidePasswordLabel={t('auth.hidePassword')}
             />
             {error ? <AppText color={colors.danger}>{error}</AppText> : null}
             <PrimaryButton

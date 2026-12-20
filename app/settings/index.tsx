@@ -21,6 +21,7 @@ import {
   TERMS_URL,
 } from '@/src/config/appLinks';
 import { useAuth } from '@/src/context/AuthContext';
+import { isStaffRole } from '@/src/domain/types';
 import { useThemeColors } from '@/src/hooks/useThemeColors';
 import { spacing } from '@/src/theme';
 
@@ -132,6 +133,16 @@ export default function SettingsScreen() {
             {API_BASE_URL}
           </AppText>
         </View>
+      ) : null}
+
+      {isStaffRole(user?.role) ? (
+        <Section title={t('admin.title')}>
+          <SettingsRow
+            icon="shield"
+            label={t('admin.title')}
+            onPress={() => router.push('/admin')}
+          />
+        </Section>
       ) : null}
 
       <Section title={t('settings.sectionAccount')}>

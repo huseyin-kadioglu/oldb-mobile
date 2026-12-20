@@ -11,7 +11,7 @@ import { Stack, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { followUser, searchUsers, unfollowUser } from '@/src/api/apiService';
+import { followUser, getSuggestedUsers, searchUsers, unfollowUser } from '@/src/api/apiService';
 import { extractApiErrorMessage } from '@/src/api/client';
 import { AppText, LoadingBlock } from '@/src/components/ui';
 import { UserDiscoveryRow } from '@/src/components/UserDiscoveryRow';
@@ -26,9 +26,23 @@ export default function FindReadersScreen() {
   const insets = useSafeAreaInsets();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<UserDiscovery[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [suggested, setSuggested] = useState<UserDiscovery[]>([]);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyUser, setBusyUser] = useState<string | null>(null);
+
+  const loadSuggested = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setSuggested(await getSuggestedUsers());
+    } catch (e) {
+      setError(extractApiErrorMessage(e, t('common.error')));
+      setSuggested([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [t]);
 
   const runSearch = useCallback(
     async (value: string) => {
@@ -36,14 +50,12 @@ export default function FindReadersScreen() {
       if (q.length < 2) {
         setResults([]);
         setError(null);
-        setLoading(false);
         return;
       }
       setLoading(true);
       setError(null);
       try {
-        const next = await searchUsers(q);
-        setResults(next);
+        setResults(await searchUsers(q));
       } catch (e) {
         setError(extractApiErrorMessage(e, t('common.error')));
         setResults([]);
@@ -55,13 +67,27 @@ export default function FindReadersScreen() {
   );
 
   useEffect(() => {
+    void loadSuggested();
+  }, [loadSuggested]);
+
+  useEffect(() => {
     const handle = setTimeout(() => runSearch(query), 280);
     return () => clearTimeout(handle);
   }, [query, runSearch]);
 
+  const searching = query.trim().length >= 2;
+  const visible = searching ? results : suggested;
+
   const openUser = (username?: string) => {
     if (!username) return;
     router.push({ pathname: '/user/[username]', params: { username } });
+  };
+
+  const patchFollow = (username: string, following: boolean) => {
+    const apply = (list: UserDiscovery[]) =>
+      list.map((item) => (item.username === username ? { ...item, following } : item));
+    setResults(apply);
+    setSuggested(apply);
   };
 
   const toggleFollow = async (user: UserDiscovery) => {
@@ -71,18 +97,10 @@ export default function FindReadersScreen() {
     try {
       if (user.following) {
         await unfollowUser(user.username);
-        setResults((current) =>
-          current.map((item) =>
-            item.username === user.username ? { ...item, following: false } : item
-          )
-        );
+        patchFollow(user.username, false);
       } else {
         await followUser(user.username);
-        setResults((current) =>
-          current.map((item) =>
-            item.username === user.username ? { ...item, following: true } : item
-          )
-        );
+        patchFollow(user.username, true);
       }
     } catch (e) {
       setError(extractApiErrorMessage(e, t('common.error')));
@@ -103,7 +121,6 @@ export default function FindReadersScreen() {
           placeholderTextColor={colors.textMuted}
           autoCapitalize="none"
           autoCorrect={false}
-          autoFocus
           style={[styles.input, { color: colors.text }]}
         />
         {query.length > 0 ? (
@@ -119,22 +136,28 @@ export default function FindReadersScreen() {
         </AppText>
       ) : null}
 
+      {!searching && suggested.length > 0 ? (
+        <AppText variant="caption" color={colors.textSecondary} style={styles.message}>
+          {t('discovery.popularReaders')}
+        </AppText>
+      ) : null}
+
       {loading ? (
         <LoadingBlock />
       ) : (
         <FlatList
-          data={results}
+          data={visible}
           keyExtractor={(item) => String(item.userId ?? item.username)}
           contentContainerStyle={{
             paddingHorizontal: spacing.screen,
             paddingBottom: insets.bottom + spacing.xl,
           }}
           ListEmptyComponent={
-            <AppText variant="caption" color={colors.textMuted} style={styles.message}>
-              {query.trim().length < 2
-                ? t('discovery.searchHint')
-                : t('discovery.noResults')}
-            </AppText>
+            searching ? (
+              <AppText variant="caption" color={colors.textMuted} style={styles.message}>
+                {t('discovery.noResults')}
+              </AppText>
+            ) : null
           }
           renderItem={({ item }) => (
             <UserDiscoveryRow

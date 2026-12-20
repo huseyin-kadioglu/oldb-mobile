@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Keyboard,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -17,6 +18,7 @@ import {
   createUserActivity,
   getBookById,
   getBookSocial,
+  getBookStoreLinks,
   getDiscoverBooks,
   getProfileSummary,
   toggleShelfStatus,
@@ -27,10 +29,14 @@ import { BookCard } from '@/src/components/BookCard';
 import { BookTabBar } from '@/src/components/BookTabBar';
 import { BookComments, revealScroller } from '@/src/components/BookComments';
 import { ProgressModal } from '@/src/components/ProgressModal';
+import { ReadingStatusPanel } from '@/src/components/ReadingStatusPanel';
+import { Toast, type ToastTone } from '@/src/components/Toast';
 import { AppText, BookCover, LoadingBlock, SecondaryButton } from '@/src/components/ui';
 import { useAuth } from '@/src/context/AuthContext';
+import { useDataRefresh } from '@/src/context/DataRefreshContext';
 import { BookActivityStatus } from '@/src/domain/statuses';
-import type { BookDto, ContinueReadingBook, UserDiscovery } from '@/src/domain/types';
+import type { BookDto, BookStoreLink, ContinueReadingBook, UserDiscovery } from '@/src/domain/types';
+import { isCurrentlyReading } from '@/src/domain/types';
 import { useReduceMotion } from '@/src/hooks/useReduceMotion';
 import { useThemeColors } from '@/src/hooks/useThemeColors';
 import i18n from '@/src/i18n';
@@ -57,6 +63,7 @@ export default function BookDetailScreen() {
   const colors = useThemeColors();
   const router = useRouter();
   const { user, isAuthenticated } = useAuth();
+  const { generation, invalidate } = useDataRefresh();
   const scrollRef = useRef<{
     scrollTo: (options: { y: number; animated?: boolean }) => void;
     measureInWindow: (callback: (x: number, y: number, width: number, height: number) => void) => void;
@@ -70,10 +77,14 @@ export default function BookDetailScreen() {
   const [others, setOthers] = useState<BookDto[]>([]);
   const [similar, setSimilar] = useState<BookDto[]>([]);
   const [readers, setReaders] = useState<UserDiscovery[]>([]);
+  const [storeLinks, setStoreLinks] = useState<BookStoreLink[]>([]);
+  const [affiliateDisclosure, setAffiliateDisclosure] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [statusError, setStatusError] = useState<string | null>(null);
+  const [statusBusy, setStatusBusy] = useState(false);
   const [progressBook, setProgressBook] = useState<ContinueReadingBook | null>(null);
-  const [statusOpen, setStatusOpen] = useState(false);
+  const [toast, setToast] = useState<{ message: string; tone: ToastTone } | null>(null);
   const [viewerRating, setViewerRating] = useState(0);
   const onViewerRating = useCallback((rating: number) => {
     if (rating > 0) setViewerRating(rating);
@@ -84,6 +95,8 @@ export default function BookDetailScreen() {
     setOthers([]);
     setSimilar([]);
     setReaders([]);
+    setStoreLinks([]);
+    setAffiliateDisclosure(false);
     setViewerRating(0);
     setDescriptionOpen(false);
     setError(null);
@@ -114,6 +127,10 @@ export default function BookDetailScreen() {
       );
       setOthers(authorBooks);
       setReaders(social?.readers ?? []);
+      const stores = await getBookStoreLinks(next.id).catch(() => null);
+      if (ticket !== request.current) return;
+      setStoreLinks((stores?.links ?? []).filter((link) => !!link.productUrl));
+      setAffiliateDisclosure(!!stores?.affiliateDisclosure);
       const genre = firstGenre(next.genres);
       if (genre) {
         const page = await getDiscoverBooks({
@@ -148,13 +165,18 @@ export default function BookDetailScreen() {
       Keyboard.dismiss();
       setLoading(true);
       load();
-    }, [load])
+    }, [load, generation])
   );
+
+  const bumpRelated = useCallback(() => {
+    invalidate(['home', 'library', 'profile', 'book', 'author']);
+  }, [invalidate]);
 
   const act = async (payload: {
     status: string;
     currentPage?: number;
     rating?: number;
+    currentlyReading?: boolean;
   }) => {
     if (!book || !isAuthenticated) return;
     setError(null);
@@ -165,14 +187,17 @@ export default function BookDetailScreen() {
         ...payload,
       });
       await load();
+      bumpRelated();
     } catch (e) {
       setError(extractApiErrorMessage(e, t('common.error')));
+      throw e;
     }
   };
 
   const toggle = async (actionType: string) => {
     if (!book || !isAuthenticated) return;
     setError(null);
+    setStatusError(null);
     try {
       await toggleShelfStatus({
         bookId: book.id,
@@ -180,8 +205,77 @@ export default function BookDetailScreen() {
         actionType,
       });
       await load();
+      bumpRelated();
     } catch (e) {
-      setError(extractApiErrorMessage(e, t('common.error')));
+      const msg = extractApiErrorMessage(e, t('book.statusError'));
+      setError(msg);
+      setStatusError(msg);
+      throw e;
+    }
+  };
+
+  const clearExclusiveReading = async () => {
+    if (!book || !isAuthenticated) return;
+    setStatusBusy(true);
+    setStatusError(null);
+    try {
+      if (book.dropped) {
+        await toggleShelfStatus({
+          bookId: book.id,
+          authorId: book.authorId,
+          actionType: BookActivityStatus.DROPPED,
+        });
+      } else if (book.read || book.isRead) {
+        await toggleShelfStatus({
+          bookId: book.id,
+          authorId: book.authorId,
+          actionType: BookActivityStatus.READ,
+        });
+      } else if (book.inReadList) {
+        await toggleShelfStatus({
+          bookId: book.id,
+          authorId: book.authorId,
+          actionType: BookActivityStatus.READLIST,
+        });
+      }
+      await load();
+      bumpRelated();
+      setToast({ message: t('book.statusSaved'), tone: 'success' });
+    } catch (e) {
+      setStatusError(extractApiErrorMessage(e, t('book.statusError')));
+      throw e;
+    } finally {
+      setStatusBusy(false);
+    }
+  };
+
+  const selectExclusive = async (kind: 'want' | 'reading' | 'read' | 'dropped') => {
+    if (!book || !isAuthenticated) return;
+    setStatusBusy(true);
+    setStatusError(null);
+    try {
+      if (kind === 'want') {
+        await act({
+          status: BookActivityStatus.READLIST,
+          currentPage: 0,
+          currentlyReading: false,
+        });
+      } else if (kind === 'reading') {
+        await act({
+          status: BookActivityStatus.READLIST,
+          currentlyReading: true,
+        });
+      } else if (kind === 'read') {
+        await act({ status: BookActivityStatus.READ });
+      } else {
+        await act({ status: BookActivityStatus.DROPPED });
+      }
+      setToast({ message: t('book.statusSaved'), tone: 'success' });
+    } catch (e) {
+      setStatusError(extractApiErrorMessage(e, t('book.statusError')));
+      throw e;
+    } finally {
+      setStatusBusy(false);
     }
   };
 
@@ -215,8 +309,22 @@ export default function BookDetailScreen() {
     .split(',')
     .map((part) => part.trim())
     .filter((part) => part.length > 1);
-  const reading = !!book.inReadList && (book.currentPage ?? 0) > 0;
-  const want = !!book.inReadList && (book.currentPage ?? 0) <= 0;
+  const reading =
+    !!book.inReadList &&
+    isCurrentlyReading({
+      currentPage: book.currentPage,
+      readingStartedAt: book.readingStartedAt,
+    });
+  const want = !!book.inReadList && !reading;
+  const exclusiveKind = book.dropped
+    ? 'dropped'
+    : book.read || book.isRead
+      ? 'read'
+      : reading
+        ? 'reading'
+        : want
+          ? 'want'
+          : null;
   const userRating = Number(book.rating ?? 0);
   const description = book.description?.trim() ?? '';
   const descriptionLong = description.length > 180;
@@ -262,8 +370,11 @@ export default function BookDetailScreen() {
                 })
               }
               style={styles.authorHit}
+              hitSlop={6}
             >
-              <AppText color={colors.textSecondary}>{book.authorName}</AppText>
+              <AppText color={colors.accent} style={styles.linkText}>
+                {book.authorName}
+              </AppText>
             </Pressable>
           ) : null}
           {year || book.pageCount ? (
@@ -275,7 +386,7 @@ export default function BookDetailScreen() {
                   }
                   hitSlop={8}
                 >
-                  <AppText variant="caption" color={colors.textSecondary}>
+                  <AppText variant="caption" color={colors.accent} style={styles.linkText}>
                     {t('book.published', { year })}
                   </AppText>
                 </Pressable>
@@ -300,9 +411,24 @@ export default function BookDetailScreen() {
             </AppText>
           ) : null}
           {genreList.length > 0 ? (
-            <AppText variant="caption" color={colors.textMuted}>
-              {genreList.join(' · ')}
-            </AppText>
+            <View style={styles.genreRow}>
+              {genreList.map((genre) => (
+                <Pressable
+                  key={genre}
+                  hitSlop={6}
+                  onPress={() =>
+                    router.push({
+                      pathname: '/discover/catalog',
+                      params: { genre },
+                    })
+                  }
+                >
+                  <AppText variant="caption" color={colors.accent} style={styles.linkText}>
+                    {genre}
+                  </AppText>
+                </Pressable>
+              ))}
+            </View>
           ) : null}
         </View>
       </View>
@@ -310,79 +436,34 @@ export default function BookDetailScreen() {
       {error ? <AppText color={colors.danger}>{error}</AppText> : null}
 
       {isAuthenticated ? (
-        <View style={styles.actions}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ expanded: statusOpen }}
-            onPress={() => setStatusOpen((open) => !open)}
-            style={({ pressed }) => [
-              styles.primaryAction,
-              { backgroundColor: colors.primary, opacity: pressed ? 0.85 : 1 },
-            ]}
-          >
-            <AppText color={colors.primaryContrast}>{t('book.status')}</AppText>
-            <FontAwesome
-              name={statusOpen ? 'chevron-up' : 'chevron-down'}
-              size={12}
-              color={colors.primaryContrast}
-            />
-          </Pressable>
-          {statusOpen ? (
-            <View style={[styles.statusPanel, { borderColor: colors.border, backgroundColor: colors.surface }]}>
-              <Chip
-                label={t('book.startReading')}
-                selected={reading}
-                onPress={() => act({ status: BookActivityStatus.READLIST, currentPage: 1 })}
-              />
-              <Chip
-                label={t('book.markWant')}
-                selected={want}
-                onPress={() => act({ status: BookActivityStatus.READLIST, currentPage: 0 })}
-              />
-              <Chip
-                label={t('book.markRead')}
-                selected={!!book.read}
-                onPress={() => act({ status: BookActivityStatus.READ })}
-              />
-              <Chip
-                label={t('book.updateProgress')}
-                selected={false}
-                onPress={() =>
-                  setProgressBook({
-                    id: book.id,
-                    bookId: book.id,
-                    title: book.title,
-                    authorName: book.authorName,
-                    coverUrl: book.coverUrl,
-                    authorId: book.authorId,
-                    currentPage: book.currentPage,
-                    pageCount: book.pageCount,
-                  })
-                }
-              />
-              <View style={styles.secondaryRow}>
-                <Chip
-                  fill
-                  label={book.inLibrary ? t('book.inLibrary') : t('library.shelves.library')}
-                  selected={!!book.inLibrary}
-                  onPress={() => toggle(BookActivityStatus.LIBRARY)}
-                />
-                <Chip
-                  fill
-                  label={t('book.favorite')}
-                  selected={!!book.favourite}
-                  onPress={() => toggle(BookActivityStatus.FAVOURITE)}
-                />
-                <Chip
-                  fill
-                  label={t('library.shelves.shopping')}
-                  selected={!!book.inShopping}
-                  onPress={() => toggle(BookActivityStatus.SHOPPING)}
-                />
-              </View>
-            </View>
-          ) : null}
-        </View>
+        <ReadingStatusPanel
+          exclusive={exclusiveKind}
+          inLibrary={!!book.inLibrary}
+          inShopping={!!book.inShopping}
+          liked={!!book.liked}
+          busy={statusBusy}
+          error={statusError}
+          currentPage={book.currentPage}
+          pageCount={book.pageCount}
+          onSelectExclusive={(kind) => selectExclusive(kind)}
+          onClearExclusive={() => clearExclusiveReading()}
+          onToggleLibrary={() => toggle(BookActivityStatus.LIBRARY)}
+          onToggleShopping={() => toggle(BookActivityStatus.SHOPPING)}
+          onToggleLike={() => toggle(BookActivityStatus.LIKE)}
+          onUpdateProgress={() =>
+            setProgressBook({
+              id: book.id,
+              bookId: book.id,
+              title: book.title,
+              authorName: book.authorName,
+              coverUrl: book.coverUrl,
+              authorId: book.authorId,
+              currentPage: book.currentPage,
+              pageCount: book.pageCount,
+              readingStartedAt: book.readingStartedAt,
+            })
+          }
+        />
       ) : null}
 
       {isAuthenticated ? (
@@ -397,7 +478,7 @@ export default function BookDetailScreen() {
                 style={styles.starHit}
                 onPress={() => {
                   setViewerRating(value);
-                  act({ status: BookActivityStatus.READ, rating: value });
+                  void act({ status: BookActivityStatus.READ, rating: value }).catch(() => undefined);
                 }}
               >
                 <AppText
@@ -425,6 +506,74 @@ export default function BookDetailScreen() {
           </Pressable>
         ) : null}
       </View>
+
+      {storeLinks.length > 0 ? (
+        <View style={[styles.storeBlock, { borderColor: colors.border }]}>
+          <AppText variant="caption" color={colors.textSecondary} style={styles.storeTitle}>
+            {t('store.whereToBuy')}
+          </AppText>
+          {storeLinks.map((link) => (
+            <Pressable
+              key={`${link.storeCode}-${link.id ?? link.productUrl}`}
+              style={styles.storeRow}
+              onPress={() => Linking.openURL(link.productUrl)}
+              accessibilityRole="link"
+              accessibilityLabel={
+                link.priceAmount != null
+                  ? `${link.storeName || link.storeCode}, ${t('store.price', {
+                      value: new Intl.NumberFormat(i18n.language?.startsWith('en') ? 'en' : 'tr', {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2,
+                      }).format(Number(link.priceAmount)),
+                    })}`
+                  : `${link.storeName || link.storeCode}, ${t('store.openStore')}`
+              }
+            >
+              <View
+                style={[
+                  styles.storeIcon,
+                  {
+                    backgroundColor:
+                      link.storeCode === 'AMAZON_TR' ? '#FF9900' : '#F5C518',
+                  },
+                ]}
+              >
+                <FontAwesome
+                  name={link.storeCode === 'AMAZON_TR' ? 'shopping-cart' : 'book'}
+                  size={14}
+                  color="#111"
+                />
+              </View>
+              <View style={styles.storeMeta}>
+                <AppText style={styles.storeName} numberOfLines={1}>
+                  {link.storeName || link.storeCode}
+                </AppText>
+                {link.secondaryText ? (
+                  <AppText variant="caption" color={colors.textMuted} numberOfLines={1}>
+                    {link.secondaryText}
+                  </AppText>
+                ) : null}
+              </View>
+              {link.priceAmount != null ? (
+                <AppText style={styles.storePrice}>
+                  {t('store.price', {
+                    value: new Intl.NumberFormat(i18n.language?.startsWith('en') ? 'en' : 'tr', {
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
+                    }).format(Number(link.priceAmount)),
+                  })}
+                </AppText>
+              ) : null}
+              <FontAwesome name="external-link" size={12} color={colors.textMuted} />
+            </Pressable>
+          ))}
+          {affiliateDisclosure ? (
+            <AppText variant="caption" color={colors.textMuted}>
+              {t('store.affiliateDisclosure')}
+            </AppText>
+          ) : null}
+        </View>
+      ) : null}
 
       {readers.length > 0 ? (
         <View style={styles.readersBlock}>
@@ -503,43 +652,22 @@ export default function BookDetailScreen() {
         book={progressBook}
         completed={!!book.read}
         onClose={() => setProgressBook(null)}
-        onSaved={load}
+        onSaved={async () => {
+          await load();
+          bumpRelated();
+        }}
       />
+      {toast ? (
+        <Toast
+          message={toast.message}
+          tone={toast.tone}
+          onDismiss={() => setToast(null)}
+        />
+      ) : null}
     </ScrollView>
     </KeyboardAvoidingView>
     <BookTabBar />
     </View>
-  );
-}
-
-function Chip({
-  label,
-  selected,
-  onPress,
-  fill,
-}: {
-  label: string;
-  selected: boolean;
-  onPress: () => void;
-  fill?: boolean;
-}) {
-  const colors = useThemeColors();
-  return (
-    <Pressable
-      onPress={onPress}
-      style={[
-        styles.chip,
-        fill ? styles.chipFill : null,
-        {
-          borderColor: selected ? colors.primary : colors.border,
-          backgroundColor: selected ? colors.surface : 'transparent',
-        },
-      ]}
-    >
-      <AppText variant="caption" color={selected ? colors.primary : colors.textSecondary} numberOfLines={1}>
-        {label}
-      </AppText>
-    </Pressable>
   );
 }
 
@@ -583,6 +711,14 @@ const styles = StyleSheet.create({
     minHeight: 32,
     justifyContent: 'center',
   },
+  linkText: {
+    textDecorationLine: 'underline',
+  },
+  genreRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
   actions: {
     gap: spacing.sm,
   },
@@ -595,26 +731,13 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     paddingHorizontal: spacing.md,
   },
-  statusPanel: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radii.md,
-    padding: spacing.s12,
-    gap: spacing.sm,
-  },
-  secondaryRow: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-  },
-  chip: {
+  secondaryAction: {
     minHeight: 44,
-    borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radii.md,
-    paddingHorizontal: spacing.xs,
+    borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  chipFill: {
-    flex: 1,
+    paddingHorizontal: spacing.md,
   },
   ratingLabel: {
     flexShrink: 1,
@@ -632,6 +755,37 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     borderTopWidth: StyleSheet.hairlineWidth,
     paddingTop: spacing.md,
+  },
+  storeBlock: {
+    gap: spacing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: spacing.md,
+  },
+  storeTitle: {
+    fontWeight: '600',
+  },
+  storeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingVertical: spacing.xs,
+  },
+  storeIcon: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  storeMeta: {
+    flex: 1,
+    gap: 2,
+  },
+  storeName: {
+    fontWeight: '600',
+  },
+  storePrice: {
+    fontWeight: '600',
   },
   stars: {
     flexDirection: 'row',

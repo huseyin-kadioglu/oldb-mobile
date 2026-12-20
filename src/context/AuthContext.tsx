@@ -42,7 +42,7 @@ type AuthContextValue = {
   isAuthenticated: boolean;
   signIn: (payload: LoginRequest) => Promise<void>;
   signInWithSocial: (payload: SocialLoginRequest) => Promise<SocialSignInResult>;
-  signUp: (payload: SignupRequest) => Promise<void>;
+  signUp: (payload: SignupRequest) => Promise<{ message?: string; status?: string }>;
   signOut: () => Promise<void>;
   patchUser: (partial: Partial<SessionUser>) => Promise<void>;
 };
@@ -116,8 +116,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [user?.token]);
 
   const signIn = useCallback(async (payload: LoginRequest) => {
+    const previousRefresh = await getRefreshToken();
     const response = await loginAccount(payload);
     const next = sessionFromLogin(response, payload.email);
+    if (previousRefresh && previousRefresh !== next.refreshToken) {
+      try {
+        await logoutAccount(previousRefresh);
+      } catch {
+        // New session is already issued; previous refresh revoke is best-effort.
+      }
+    }
     await saveSession(next);
     setUser(next);
   }, []);
@@ -132,14 +140,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         email: response.email,
       };
     }
+    const previousRefresh = await getRefreshToken();
     const next = sessionFromLogin(response, response.email);
+    if (previousRefresh && previousRefresh !== next.refreshToken) {
+      try {
+        await logoutAccount(previousRefresh);
+      } catch {
+        // Best-effort revoke of the previous account session.
+      }
+    }
     await saveSession(next);
     setUser(next);
     return { needsUsername: false };
   }, []);
 
   const signUp = useCallback(async (payload: SignupRequest) => {
-    await createAccount(payload);
+    return createAccount(payload);
   }, []);
 
   const patchUser = useCallback(async (partial: Partial<SessionUser>) => {
