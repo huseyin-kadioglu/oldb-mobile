@@ -1,13 +1,24 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
+import { Image } from 'expo-image';
 import { useNavigation, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
-import { getProfileSummary, updateProfile } from '@/src/api/apiService';
+import { getProfileSummary, updateProfile, uploadAvatar } from '@/src/api/apiService';
 import { extractApiErrorMessage } from '@/src/api/client';
+import { resolveMediaUrl } from '@/src/api/config';
 import { AppText, Field, PrimaryButton } from '@/src/components/ui';
 import { useAuth } from '@/src/context/AuthContext';
+import { useDataRefresh } from '@/src/context/DataRefreshContext';
 import { useThemeColors } from '@/src/hooks/useThemeColors';
+import { pickAvatarImage } from '@/src/media/pickAvatar';
 import { spacing } from '@/src/theme';
 
 export default function EditProfileScreen() {
@@ -16,11 +27,15 @@ export default function EditProfileScreen() {
   const navigation = useNavigation();
   const router = useRouter();
   const { patchUser } = useAuth();
+  const { invalidate } = useDataRefresh();
 
   const [bio, setBio] = useState('');
   const [location, setLocation] = useState('');
   const [goal, setGoal] = useState('');
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [pendingAvatarUrl, setPendingAvatarUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useLayoutEffect(() => {
@@ -33,30 +48,59 @@ export default function EditProfileScreen() {
         setBio(profile.bio ?? '');
         setLocation(profile.location ?? '');
         setGoal(profile.yearlyBookGoal != null ? String(profile.yearlyBookGoal) : '');
+        setAvatarUrl(profile.avatarUrl ?? null);
+        setPendingAvatarUrl(profile.pendingAvatarUrl ?? null);
       })
       .catch(() => {
         // Keep empty form; user can still edit.
       });
   }, []);
 
+  const preview = resolveMediaUrl(pendingAvatarUrl || avatarUrl);
+
+  const pickAvatar = async () => {
+    try {
+      const asset = await pickAvatarImage();
+      if (!asset) return;
+      setPhotoBusy(true);
+      setError(null);
+      const next = await uploadAvatar(asset);
+      setAvatarUrl(next.avatarUrl ?? null);
+      setPendingAvatarUrl(next.pendingAvatarUrl ?? null);
+      if (next.avatarUrl && !next.pendingAvatarUrl) {
+        await patchUser({ avatarUrl: next.avatarUrl });
+      }
+      invalidate();
+    } catch (e) {
+      if (e instanceof Error && e.message === 'PHOTO_PERMISSION') {
+        setError(t('profile.photoPermission'));
+      } else {
+        setError(extractApiErrorMessage(e, t('auth.networkError')));
+      }
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
   const onSave = async () => {
+    const yearlyBookGoal = goal.trim() ? Number(goal.trim()) : 0;
+    if (goal.trim() && (!Number.isFinite(yearlyBookGoal) || yearlyBookGoal < 0)) {
+      setError(t('profile.invalidGoal'));
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
-      const yearlyBookGoal = goal.trim() ? Number(goal.trim()) : undefined;
-      if (goal.trim() && (!Number.isFinite(yearlyBookGoal) || (yearlyBookGoal ?? 0) < 0)) {
-        setError(t('profile.invalidGoal'));
-        return;
-      }
       const updated = await updateProfile({
-        bio: bio.trim() || undefined,
-        location: location.trim() || undefined,
+        bio: bio.trim(),
+        location: location.trim(),
         yearlyBookGoal,
       });
       await patchUser({
         profileName: updated.profileName ?? updated.username,
         avatarUrl: updated.avatarUrl ?? null,
       });
+      invalidate();
       router.back();
     } catch (e) {
       setError(extractApiErrorMessage(e, t('common.error')));
@@ -70,17 +114,64 @@ export default function EditProfileScreen() {
       style={{ flex: 1, backgroundColor: colors.background }}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <ScrollView contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
-        <Field label={t('profile.bio')} value={bio} onChangeText={setBio} />
-        <Field label={t('profile.location')} value={location} onChangeText={setLocation} />
+      <ScrollView
+        contentContainerStyle={styles.wrap}
+        keyboardShouldPersistTaps="handled"
+      >
+        <Pressable
+          onPress={pickAvatar}
+          disabled={photoBusy}
+          style={styles.photoBlock}
+          accessibilityLabel={t('profile.changePhoto')}
+        >
+          <View
+            style={[
+              styles.avatar,
+              { borderColor: colors.accent, backgroundColor: colors.surface },
+            ]}
+          >
+            {preview ? (
+              <Image source={{ uri: preview }} style={styles.avatarImage} contentFit="cover" />
+            ) : (
+              <AppText variant="caption" color={colors.textSecondary}>
+                {t('profile.changePhoto')}
+              </AppText>
+            )}
+          </View>
+          <AppText variant="caption" color={colors.primary}>
+            {t('profile.changePhoto')}
+          </AppText>
+          {pendingAvatarUrl ? (
+            <AppText variant="caption" color={colors.accent}>
+              {t('book.avatarPending')}
+            </AppText>
+          ) : null}
+        </Pressable>
+        <Field
+          label={t('profile.bio')}
+          value={bio}
+          onChangeText={setBio}
+          autoCapitalize="sentences"
+          multiline
+        />
+        <Field
+          label={t('profile.location')}
+          value={location}
+          onChangeText={setLocation}
+          autoCapitalize="words"
+        />
         <Field
           label={t('profile.goal')}
           value={goal}
           onChangeText={setGoal}
-          keyboardType="number-pad"
+          keyboardType="numeric"
         />
         {error ? <AppText color={colors.danger}>{error}</AppText> : null}
-        <PrimaryButton label={t('common.save')} onPress={onSave} loading={loading} />
+        <PrimaryButton
+          label={t('common.save')}
+          onPress={onSave}
+          loading={loading || photoBusy}
+        />
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -88,7 +179,29 @@ export default function EditProfileScreen() {
 
 const styles = StyleSheet.create({
   wrap: {
-    padding: spacing.screen,
-    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.lg,
+    gap: spacing.lg,
+    width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
+  },
+  photoBlock: {
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingVertical: spacing.sm,
+  },
+  avatar: {
+    width: 112,
+    height: 112,
+    borderRadius: 56,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  avatarImage: {
+    width: 112,
+    height: 112,
   },
 });

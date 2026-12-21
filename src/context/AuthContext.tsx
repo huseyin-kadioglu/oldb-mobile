@@ -6,6 +6,7 @@ import React, {
   useMemo,
   useState,
 } from 'react';
+import { AppState } from 'react-native';
 
 import { setUnauthorizedHandler } from '@/src/api/client';
 import {
@@ -49,7 +50,16 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
-let recordedLoginDay = '';
+let lastOpenPingAt = 0;
+
+function pingAppOpen() {
+  const now = Date.now();
+  if (now - lastOpenPingAt < 2000) return;
+  lastOpenPingAt = now;
+  recordLoginDay().catch(() => {
+    lastOpenPingAt = 0;
+  });
+}
 
 function sessionFromLogin(response: LoginResponse, email?: string | null): SessionUser {
   if (!response.token || !response.username) {
@@ -106,13 +116,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!user?.token) return;
-    const now = new Date();
-    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-    if (recordedLoginDay === today) return;
-    recordedLoginDay = today;
-    recordLoginDay().catch(() => {
-      recordedLoginDay = '';
+    pingAppOpen();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') pingAppOpen();
     });
+    return () => sub.remove();
   }, [user?.token]);
 
   const signIn = useCallback(async (payload: LoginRequest) => {

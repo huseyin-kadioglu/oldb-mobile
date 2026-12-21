@@ -10,7 +10,7 @@ import {
   View,
 } from 'react-native';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -121,6 +121,8 @@ export default function LibraryScreen() {
   const { width } = useWindowDimensions();
   const coverWidth = coverWidthFor(width, 4, spacing.screen, spacing.sm);
 
+  const params = useLocalSearchParams<{ shelf?: string | string[] }>();
+  const requestedShelf = Array.isArray(params.shelf) ? params.shelf[0] : params.shelf;
   const [shelf, setShelf] = useState<LibraryShelfId>('library');
   const [shelves, setShelves] = useState<Partial<Record<LibraryShelfId, BookDto[]>>>({});
   const [ratings, setRatings] = useState<Record<number, number>>({});
@@ -137,6 +139,20 @@ export default function LibraryScreen() {
   const [toast, setToast] = useState<{ message: string; tone: ToastTone } | null>(null);
 
   const isShopping = shelf === 'shopping';
+
+  useEffect(() => {
+    if (
+      requestedShelf === 'reading' ||
+      requestedShelf === 'want' ||
+      requestedShelf === 'completed' ||
+      requestedShelf === 'library' ||
+      requestedShelf === 'shopping' ||
+      requestedShelf === 'dropped' ||
+      requestedShelf === 'favorites'
+    ) {
+      setShelf(requestedShelf);
+    }
+  }, [requestedShelf]);
 
   useEffect(() => {
     if (isShopping) {

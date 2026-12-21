@@ -2,13 +2,13 @@ import 'react-native-gesture-handler';
 import { Stack, usePathname } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Keyboard, useColorScheme } from 'react-native';
 import 'react-native-reanimated';
 
 import { AuthProvider, useAuth } from '@/src/context/AuthContext';
 import { DataRefreshProvider } from '@/src/context/DataRefreshContext';
-import '@/src/i18n';
+import { hydrateLanguage } from '@/src/i18n';
 import { getThemeColors } from '@/src/theme';
 
 export { ErrorBoundary } from 'expo-router';
@@ -17,6 +17,7 @@ SplashScreen.preventAutoHideAsync();
 
 function RootNavigator() {
   const { isLoading } = useAuth();
+  const [languageReady, setLanguageReady] = useState(false);
   const scheme = useColorScheme() ?? 'light';
   const colors = getThemeColors(scheme === 'dark' ? 'dark' : 'light');
   const pathname = usePathname();
@@ -26,12 +27,24 @@ function RootNavigator() {
   }, [pathname]);
 
   useEffect(() => {
-    if (!isLoading) {
+    let active = true;
+    hydrateLanguage()
+      .catch(() => undefined)
+      .finally(() => {
+        if (active) setLanguageReady(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isLoading && languageReady) {
       SplashScreen.hideAsync();
     }
-  }, [isLoading]);
+  }, [isLoading, languageReady]);
 
-  if (isLoading) {
+  if (isLoading || !languageReady) {
     return null;
   }
 

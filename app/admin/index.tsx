@@ -1,4 +1,4 @@
-import { Pressable, ScrollView, StyleSheet } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
@@ -11,26 +11,54 @@ export default function AdminHubScreen() {
   const colors = useThemeColors();
   const router = useRouter();
 
-  const rows = [
-    { label: t('admin.shelves'), href: '/admin/shelves' as const },
-    { label: t('admin.storeLinks'), href: '/admin/store-links' as const },
-  ];
-
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.background }}
       contentContainerStyle={styles.content}
     >
       <AppText color={colors.textSecondary}>{t('admin.hubHint')}</AppText>
-      {rows.map((row) => (
+
+      <View style={styles.section}>
+        <AppText variant="label" color={colors.textMuted}>
+          {t('admin.homeSection')}
+        </AppText>
+        <AppText variant="caption" color={colors.textSecondary}>
+          {t('admin.homeSectionHint')}
+        </AppText>
         <Pressable
-          key={row.href}
-          onPress={() => router.push(row.href)}
+          onPress={() =>
+            router.push({ pathname: '/admin/shelves', params: { placement: 'HOME' } })
+          }
           style={[styles.row, { borderColor: colors.border, backgroundColor: colors.surface }]}
         >
-          <AppText>{row.label}</AppText>
+          <AppText>{t('admin.homeShelves')}</AppText>
         </Pressable>
-      ))}
+      </View>
+
+      <View style={styles.section}>
+        <AppText variant="label" color={colors.textMuted}>
+          {t('admin.discoverSection')}
+        </AppText>
+        <AppText variant="caption" color={colors.textSecondary}>
+          {t('admin.discoverSectionHint')}
+        </AppText>
+        <Pressable
+          onPress={() =>
+            router.push({ pathname: '/admin/shelves', params: { placement: 'DISCOVER' } })
+          }
+          style={[styles.row, { borderColor: colors.border, backgroundColor: colors.surface }]}
+        >
+          <AppText>{t('admin.discoverShelves')}</AppText>
+        </Pressable>
+      </View>
+
+      <Pressable
+        onPress={() => router.push('/admin/store-links')}
+        style={[styles.row, { borderColor: colors.border, backgroundColor: colors.surface }]}
+      >
+        <AppText>{t('admin.storeLinks')}</AppText>
+      </Pressable>
+
       <Pressable onPress={() => router.replace('/(tabs)')} style={styles.back}>
         <AppText color={colors.primary}>{t('admin.backToApp')}</AppText>
       </Pressable>
@@ -41,7 +69,10 @@ export default function AdminHubScreen() {
 const styles = StyleSheet.create({
   content: {
     padding: spacing.screen,
-    gap: spacing.md,
+    gap: spacing.lg,
+  },
+  section: {
+    gap: spacing.sm,
   },
   row: {
     minHeight: 52,

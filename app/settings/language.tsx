@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { AppText, SecondaryButton } from '@/src/components/ui';
 import { useThemeColors } from '@/src/hooks/useThemeColors';
-import i18n from '@/src/i18n';
+import i18n, { setAppLanguage } from '@/src/i18n';
 import { spacing } from '@/src/theme';
 
 export default function LanguageSettingsScreen() {
@@ -24,12 +24,16 @@ export default function LanguageSettingsScreen() {
       <SecondaryButton
         label={t('settings.turkish')}
         selected={language === 'tr'}
-        onPress={() => i18n.changeLanguage('tr')}
+        onPress={() => {
+          void setAppLanguage('tr');
+        }}
       />
       <SecondaryButton
         label={t('settings.english')}
         selected={language === 'en'}
-        onPress={() => i18n.changeLanguage('en')}
+        onPress={() => {
+          void setAppLanguage('en');
+        }}
       />
     </View>
   );

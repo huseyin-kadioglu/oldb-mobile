@@ -3,6 +3,8 @@
  * Staff/approval endpoints intentionally omitted.
  */
 
+import { Platform } from 'react-native';
+
 import { apiRequest } from '@/src/api/client';
 import type {
   AccountSettings,
@@ -34,12 +36,17 @@ import type {
   YearPage,
 } from '@/src/domain/types';
 
-function localDateIso(): string {
+export function localDateIso(): string {
   const d = new Date();
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
+}
+
+function withDate(path: string, date = localDateIso()): string {
+  const join = path.includes('?') ? '&' : '?';
+  return `${path}${join}date=${encodeURIComponent(date)}`;
 }
 
 export async function loginAccount(payload: LoginRequest): Promise<LoginResponse> {
@@ -117,19 +124,20 @@ export async function getAuthProviders(): Promise<{
 }
 
 export async function getProfileSummary(): Promise<ProfileSummary> {
-  return apiRequest<ProfileSummary>('/profile/', { auth: true });
+  return apiRequest<ProfileSummary>(withDate('/profile/'), { auth: true });
 }
 
 export async function getProfileSummaryByUsername(
   username: string
 ): Promise<ProfileSummary> {
-  return apiRequest<ProfileSummary>(`/profile/${encodeURIComponent(username)}`, {
-    auth: true,
-  });
+  return apiRequest<ProfileSummary>(
+    withDate(`/profile/${encodeURIComponent(username)}`),
+    { auth: true }
+  );
 }
 
 export async function updateProfile(payload: {
-  yearlyBookGoal?: number;
+  yearlyBookGoal?: number | null;
   bio?: string;
   location?: string;
 }): Promise<ProfileSummary> {
@@ -146,11 +154,21 @@ export async function uploadAvatar(file: {
   type: string;
 }): Promise<ProfileSummary> {
   const body = new FormData();
-  body.append('file', {
-    uri: file.uri,
-    name: file.name,
-    type: file.type,
-  } as unknown as Blob);
+  if (Platform.OS === 'web') {
+    const blob = await fetch(file.uri).then((res) => res.blob());
+    const type = file.type || blob.type || 'image/jpeg';
+    const payload =
+      typeof File !== 'undefined'
+        ? new File([blob], file.name, { type })
+        : blob;
+    body.append('file', payload, file.name);
+  } else {
+    body.append('file', {
+      uri: file.uri,
+      name: file.name,
+      type: file.type,
+    } as unknown as Blob);
+  }
   return apiRequest<ProfileSummary>('/profile/avatar', {
     method: 'POST',
     body,
@@ -220,9 +238,10 @@ export async function getBookStoreLinks(
 
 export async function getReadCheckins(
   username: string,
-  range = 'week'
+  range = 'week',
+  date = localDateIso()
 ): Promise<ReadCheckinHistory> {
-  const params = new URLSearchParams({ range });
+  const params = new URLSearchParams({ range, date });
   return apiRequest<ReadCheckinHistory>(
     `/profile/${encodeURIComponent(username)}/read-checkins?${params}`
   );
@@ -269,8 +288,13 @@ export async function getBadges(username: string): Promise<BadgeProgress[]> {
   );
 }
 
-export async function recordLoginDay(): Promise<{ loginStreak?: number }> {
-  return apiRequest('/profile/me/login-day', { method: 'POST', auth: true });
+export async function recordLoginDay(
+  date = localDateIso()
+): Promise<{ loginStreak?: number }> {
+  return apiRequest(withDate('/profile/me/login-day', date), {
+    method: 'POST',
+    auth: true,
+  });
 }
 
 export async function clearFeaturedBadge(): Promise<void> {
@@ -639,7 +663,7 @@ export async function unpublishEditorialShelf(id: number): Promise<EditorialShel
 
 export async function searchEditorialShelfBooks(
   q: string
-): Promise<{ items?: { id: number; title?: string; authorName?: string | null; coverUrl?: string | null }[] }> {
+): Promise<{ items?: { id: number; title?: string; authorName?: string | null; coverUrl?: string | null; isbn?: string | null }[] }> {
   const params = new URLSearchParams({ q });
   return apiRequest(`/admin/catalog/editorial-shelves/search-books?${params}`, { auth: true });
 }

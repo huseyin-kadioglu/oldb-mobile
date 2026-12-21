@@ -69,6 +69,8 @@ export default function HomeScreen() {
   const [feed, setFeed] = useState<HomeFeed | null>(null);
   const [history, setHistory] = useState<ReadCheckinHistory | null>(null);
   const [checkedIn, setCheckedIn] = useState(false);
+  const [checkinBusy, setCheckinBusy] = useState(false);
+  const [streakCount, setStreakCount] = useState<number | null>(null);
   const [progressBook, setProgressBook] = useState<ContinueReadingBook | null>(
     null
   );
@@ -96,6 +98,9 @@ export default function HomeScreen() {
       setHistory(week);
       setFeed(homeFeed);
       setCheckedIn(!!(checkin.checkedIn ?? checkin.checkedInToday));
+      setStreakCount(
+        checkin.readingStreak ?? summary.readingStreak ?? week?.readingStreak ?? 0
+      );
     } catch (e) {
       setError(extractApiErrorMessage(e, t('common.error')));
     } finally {
@@ -125,7 +130,7 @@ export default function HomeScreen() {
   const readThisYear = profile?.bookReadThisYear ?? 0;
   const goalPercent =
     goal > 0 ? Math.min(100, Math.round((readThisYear / goal) * 100)) : 0;
-  const streak = profile?.readingStreak ?? history?.readingStreak ?? 0;
+  const streak = streakCount ?? profile?.readingStreak ?? history?.readingStreak ?? 0;
   const greetingName = user?.profileName || user?.username;
   const greeting = t('home.greeting', {
     name: greetingName ? `, ${greetingName}` : '',
@@ -136,13 +141,20 @@ export default function HomeScreen() {
   const weekCount = weekDays.filter((iso) => checkedDates.has(iso) || (checkedIn && iso === toIso(new Date()))).length;
 
   const toggleCheckIn = async () => {
+    if (checkinBusy) return;
+    setCheckinBusy(true);
     try {
       const next = !checkedIn;
       const result = await setDailyReadCheckin(next);
       setCheckedIn(!!(result.checkedIn ?? result.checkedInToday ?? next));
+      if (typeof result.readingStreak === 'number') {
+        setStreakCount(result.readingStreak);
+      }
       await load();
     } catch (e) {
       setError(extractApiErrorMessage(e, t('common.error')));
+    } finally {
+      setCheckinBusy(false);
     }
   };
 
@@ -245,7 +257,7 @@ export default function HomeScreen() {
           <AppText variant="bookTitle">
             {t('home.streakDays', { count: formatCount(weekCount) })}
           </AppText>
-          <Pressable onPress={toggleCheckIn} hitSlop={8}>
+          <Pressable onPress={toggleCheckIn} hitSlop={8} disabled={checkinBusy}>
             <AppText variant="caption" color={colors.primary}>
               {checkedIn ? t('home.checkedIn') : t('home.checkIn')}
             </AppText>

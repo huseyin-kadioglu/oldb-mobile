@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -11,7 +10,6 @@ import {
 } from 'react-native';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { Image } from 'expo-image';
-import * as ImagePicker from 'expo-image-picker';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
@@ -26,7 +24,6 @@ import {
   getProfileSummaryByUsername,
   unblockUser,
   unfollowUser,
-  updateProfile,
   uploadAvatar,
 } from '@/src/api/apiService';
 import { extractApiErrorMessage } from '@/src/api/client';
@@ -41,10 +38,8 @@ import { ReportActionSheet, type ReportReasonCode } from '@/src/components/Repor
 import {
   AppText,
   BookCover,
-  Field,
   LoadingBlock,
   PrimaryButton,
-  SecondaryButton,
 } from '@/src/components/ui';
 import { useAuth } from '@/src/context/AuthContext';
 import { useDataRefresh } from '@/src/context/DataRefreshContext';
@@ -69,6 +64,7 @@ import type {
 import { useReduceMotion } from '@/src/hooks/useReduceMotion';
 import { useThemeColors } from '@/src/hooks/useThemeColors';
 import i18n from '@/src/i18n';
+import { pickAvatarImage } from '@/src/media/pickAvatar';
 import { radii, spacing } from '@/src/theme';
 
 function uniqueBooks(books: BookDto[]): BookDto[] {
@@ -109,10 +105,6 @@ export function ProfileView({ username }: { username?: string }) {
   const [follow, setFollow] = useState<FollowStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [editing, setEditing] = useState(false);
-  const [bio, setBio] = useState('');
-  const [location, setLocation] = useState('');
-  const [goal, setGoal] = useState('');
   const [busy, setBusy] = useState(false);
   const [progressBook, setProgressBook] = useState<ContinueReadingBook | null>(null);
   const [avatarFailed, setAvatarFailed] = useState(false);
@@ -125,9 +117,19 @@ export function ProfileView({ username }: { username?: string }) {
   const [blocked, setBlocked] = useState(false);
   const reduceMotion = useReduceMotion();
   const { width: windowWidth } = useWindowDimensions();
-  const slot = Math.floor((windowWidth - spacing.screen * 2 - spacing.sm * 3) / 4);
+  const [innerWidth, setInnerWidth] = useState(
+    Math.max(0, windowWidth - spacing.screen * 2)
+  );
+  const slot = Math.min(
+    72,
+    Math.max(56, Math.floor((innerWidth - spacing.sm * 3) / 4))
+  );
   const slotHeight = Math.round(slot * 1.5);
-  const avatarSource = profile?.avatarUrl || (own ? user?.avatarUrl : null);
+  const [expandedShelves, setExpandedShelves] = useState<Record<string, boolean>>({});
+  const avatarSource =
+    (own ? profile?.pendingAvatarUrl : null) ||
+    profile?.avatarUrl ||
+    (own ? user?.avatarUrl : null);
 
   useEffect(() => {
     setAvatarFailed(false);
@@ -174,62 +176,23 @@ export function ProfileView({ username }: { username?: string }) {
     }, [load, generation])
   );
 
-  const saveProfile = async () => {
-    const yearly = goal.trim() === '' ? 0 : Number(goal);
-    if (!Number.isFinite(yearly) || yearly < 0) {
-      setError(t('profile.invalidGoal'));
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    Keyboard.dismiss();
-    try {
-      const next = await updateProfile({
-        bio,
-        location,
-        yearlyBookGoal: yearly,
-      });
-      setProfile(next);
-      setEditing(false);
-      await load();
-    } catch (e) {
-      setError(extractApiErrorMessage(e, t('common.error')));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const pickAvatar = async () => {
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      setError(t('profile.photoPermission'));
-      return;
-    }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.85,
-    });
-    if (result.canceled || !result.assets?.[0]) return;
-    const asset = result.assets[0];
-    setBusy(true);
-    setError(null);
     try {
-      const next = await uploadAvatar({
-        uri: asset.uri,
-        name: asset.fileName || 'avatar.jpg',
-        type: asset.mimeType || 'image/jpeg',
-      });
+      const asset = await pickAvatarImage();
+      if (!asset) return;
+      setBusy(true);
+      setError(null);
+      const next = await uploadAvatar(asset);
       setProfile(next);
       if (next.avatarUrl && !next.pendingAvatarUrl) {
         await patchUser({ avatarUrl: next.avatarUrl });
       }
-      if (next.pendingAvatarUrl) {
-        setError(null);
-      }
     } catch (e) {
-      setError(extractApiErrorMessage(e, t('common.error')));
+      if (e instanceof Error && e.message === 'PHOTO_PERMISSION') {
+        setError(t('profile.photoPermission'));
+      } else {
+        setError(extractApiErrorMessage(e, t('auth.networkError')));
+      }
     } finally {
       setBusy(false);
     }
@@ -278,7 +241,17 @@ export function ProfileView({ username }: { username?: string }) {
         readingStartedAt: book.readingStartedAt,
       })
   );
-  const favorites = shelfFavorites ?? uniqueBooks(profile?.favoriteBooks ?? []);
+  const summaryFavorites = uniqueBooks(profile?.favoriteBooks ?? []);
+  const favorites =
+    summaryFavorites.length > 0 ? summaryFavorites : (shelfFavorites ?? []);
+  const favoriteShowcase =
+    featured.length > 0
+      ? featured
+      : favorites.slice(0, 4).map((book) => ({
+          id: book.id,
+          title: book.title,
+          coverUrl: book.coverUrl,
+        }));
   const reviewList = reviewsByDate(profile?.reviews ?? []);
   const historyList = finishedActivities(profile?.recentActivity ?? []);
   const activityList = activityFeed(profile?.recentActivity ?? []);
@@ -367,11 +340,19 @@ export function ProfileView({ username }: { username?: string }) {
       keyboardDismissMode="on-drag"
       stickyHeaderIndices={[1]}
     >
-      <View style={styles.topBlock}>
+      <View
+        style={styles.topBlock}
+        onLayout={(event) => {
+          const next = Math.round(event.nativeEvent.layout.width);
+          if (next > 0) {
+            setInnerWidth((prev) => (prev === next ? prev : next));
+          }
+        }}
+      >
         <View style={styles.header}>
           <Pressable
-            disabled={!own || !editing || busy}
-            onPress={pickAvatar}
+            disabled={!own || busy}
+            onPress={own ? pickAvatar : undefined}
             style={[styles.avatar, { borderColor: colors.accent, backgroundColor: colors.surface }]}
           >
             {avatar && !avatarFailed ? (
@@ -439,12 +420,7 @@ export function ProfileView({ username }: { username?: string }) {
           </View>
           {own ? (
             <Pressable
-              onPress={() => {
-                setBio(profile?.bio ?? '');
-                setLocation(profile?.location ?? '');
-                setGoal(profile?.yearlyBookGoal != null ? String(profile.yearlyBookGoal) : '');
-                setEditing(true);
-              }}
+              onPress={() => router.push('/settings/edit-profile')}
               accessibilityLabel={t('profile.edit')}
               style={[styles.editIcon, { borderColor: colors.border }]}
             >
@@ -534,61 +510,9 @@ export function ProfileView({ username }: { username?: string }) {
 
       {error ? <AppText color={colors.danger}>{error}</AppText> : null}
 
-      {editing ? (
-        <View style={styles.block}>
-          {profile?.username ? (
-            <AppText variant="caption" color={colors.textSecondary}>
-              {t('profile.username')}: @{profile.username}
-            </AppText>
-          ) : null}
-          {profile?.email || user?.email ? (
-            <AppText variant="caption" color={colors.textSecondary}>
-              {t('profile.email')}: {profile?.email || user?.email}
-            </AppText>
-          ) : null}
-          <Field
-            label={t('profile.bio')}
-            value={bio}
-            onChangeText={setBio}
-            autoCapitalize="sentences"
-            multiline
-          />
-          <Field
-            label={t('profile.location')}
-            value={location}
-            onChangeText={setLocation}
-            autoCapitalize="words"
-          />
-          <Field
-            label={t('profile.goal')}
-            value={goal}
-            onChangeText={setGoal}
-            keyboardType="numeric"
-          />
-          <Pressable onPress={pickAvatar} disabled={busy}>
-            <AppText variant="caption" color={colors.primary}>
-              {t('profile.changePhoto')}
-            </AppText>
-          </Pressable>
-          <Pressable onPress={Keyboard.dismiss}>
-            <AppText variant="caption" color={colors.textSecondary}>
-              {t('common.done')}
-            </AppText>
-          </Pressable>
-          <PrimaryButton label={t('common.save')} onPress={saveProfile} loading={busy} />
-          <SecondaryButton
-            label={t('common.cancel')}
-            onPress={() => {
-              Keyboard.dismiss();
-              setEditing(false);
-            }}
-          />
-        </View>
-      ) : null}
-
       {section === 'overview' ? (
         <View style={styles.overview}>
-          {(own || featured.length > 0) ? (
+          {(own || favoriteShowcase.length > 0) ? (
             <View style={styles.shelfBlock}>
               <View style={styles.shelfHead}>
                 <AppText style={styles.sectionLabel}>{t('profile.favoriteBooks')}</AppText>
@@ -604,7 +528,7 @@ export function ProfileView({ username }: { username?: string }) {
                   </Pressable>
                 ) : null}
               </View>
-              {featured.length === 0 && own ? (
+              {favoriteShowcase.length === 0 && own ? (
                 <Pressable
                   onPress={() => setPickerOpen(true)}
                   style={[styles.featuredEmpty, { borderColor: colors.border }]}
@@ -614,49 +538,44 @@ export function ProfileView({ username }: { username?: string }) {
                   </AppText>
                 </Pressable>
               ) : (
-                <View style={styles.coverRow}>
-                  {(own
-                    ? Array.from({ length: 4 }, (_, index) => featured[index] ?? null)
-                    : featured
-                  ).map((book, index) =>
-                    book ? (
-                      <Pressable
-                        key={book.id}
-                        accessibilityRole="button"
-                        accessibilityLabel={book.title}
-                        onPress={() => router.push(`/book/${book.id}`)}
-                        style={({ pressed }) => [
-                          styles.featuredSlot,
-                          { width: slot, opacity: pressed && !reduceMotion ? 0.88 : 1 },
-                        ]}
-                      >
-                        <View style={styles.coverShadow}>
-                          <BookCover uri={book.coverUrl} width={slot} height={slotHeight} />
-                        </View>
-                        <AppText numberOfLines={2} style={styles.coverTitle}>
-                          {book.title}
-                        </AppText>
-                      </Pressable>
-                    ) : (
-                      <Pressable
-                        key={`empty-${index}`}
-                        accessibilityRole="button"
-                        accessibilityLabel={t('profile.edit')}
-                        onPress={() => setPickerOpen(true)}
-                        style={[
-                          styles.placeholder,
-                          {
-                            width: slot,
-                            height: slotHeight,
-                            borderColor: colors.border,
-                            backgroundColor: colors.surface,
-                          },
-                        ]}
-                      >
-                        <AppText color={colors.textMuted}>+</AppText>
-                      </Pressable>
-                    )
-                  )}
+                <View style={styles.coverGrid}>
+                  {favoriteShowcase.slice(0, 4).map((book) => (
+                    <Pressable
+                      key={book.id}
+                      accessibilityRole="button"
+                      accessibilityLabel={book.title}
+                      onPress={() => router.push(`/book/${book.id}`)}
+                      style={({ pressed }) => [
+                        styles.featuredSlot,
+                        { width: slot, opacity: pressed && !reduceMotion ? 0.88 : 1 },
+                      ]}
+                    >
+                      <View style={styles.coverShadow}>
+                        <BookCover uri={book.coverUrl} width={slot} height={slotHeight} />
+                      </View>
+                    </Pressable>
+                  ))}
+                  {own && favoriteShowcase.length < 4
+                    ? Array.from({ length: 4 - favoriteShowcase.length }, (_, index) => (
+                        <Pressable
+                          key={`empty-${index}`}
+                          accessibilityRole="button"
+                          accessibilityLabel={t('profile.edit')}
+                          onPress={() => setPickerOpen(true)}
+                          style={[
+                            styles.placeholder,
+                            {
+                              width: slot,
+                              height: slotHeight,
+                              borderColor: colors.border,
+                              backgroundColor: colors.surface,
+                            },
+                          ]}
+                        >
+                          <AppText color={colors.textMuted}>+</AppText>
+                        </Pressable>
+                      ))
+                    : null}
                 </View>
               )}
             </View>
@@ -701,24 +620,60 @@ export function ProfileView({ username }: { username?: string }) {
             count={readBooks.length}
             books={readBooks}
             width={slot}
+            expanded={!!expandedShelves.completed}
+            onSeeAll={
+              readBooks.length > 4
+                ? () =>
+                    own
+                      ? router.push({ pathname: '/(tabs)/library', params: { shelf: 'completed' } })
+                      : setExpandedShelves((current) => ({ ...current, completed: true }))
+                : undefined
+            }
           />
           <ShelfGrid
             title={t('library.shelves.library')}
             count={libraryBooks.length}
             books={libraryBooks}
             width={slot}
+            expanded={!!expandedShelves.library}
+            onSeeAll={
+              libraryBooks.length > 4
+                ? () =>
+                    own
+                      ? router.push({ pathname: '/(tabs)/library', params: { shelf: 'library' } })
+                      : setExpandedShelves((current) => ({ ...current, library: true }))
+                : undefined
+            }
           />
           <ShelfGrid
             title={t('library.shelves.favorites')}
             count={favorites.length}
             books={favorites}
             width={slot}
+            expanded={!!expandedShelves.favorites}
+            onSeeAll={
+              favorites.length > 4
+                ? () =>
+                    own
+                      ? router.push({ pathname: '/(tabs)/library', params: { shelf: 'favorites' } })
+                      : setExpandedShelves((current) => ({ ...current, favorites: true }))
+                : undefined
+            }
           />
           <ShelfGrid
             title={t('library.shelves.shopping')}
             count={shopping.length}
             books={shopping}
             width={slot}
+            expanded={!!expandedShelves.shopping}
+            onSeeAll={
+              shopping.length > 4
+                ? () =>
+                    own
+                      ? router.push({ pathname: '/(tabs)/library', params: { shelf: 'shopping' } })
+                      : setExpandedShelves((current) => ({ ...current, shopping: true }))
+                : undefined
+            }
           />
           {readBooks.length === 0 &&
           libraryBooks.length === 0 &&
@@ -789,7 +744,7 @@ export function ProfileView({ username }: { username?: string }) {
       />
       <FeaturedBooksSheet
         visible={pickerOpen}
-        selected={featured}
+        selected={favoriteShowcase}
         onClose={() => setPickerOpen(false)}
         onSaved={(books) => {
           setFeatured(books);
@@ -917,25 +872,37 @@ function ShelfGrid({
   count,
   books,
   width,
+  expanded,
+  onSeeAll,
 }: {
   title: string;
   count: number;
   books: { id: number; title?: string; coverUrl?: string | null }[];
   width: number;
+  expanded?: boolean;
+  onSeeAll?: () => void;
 }) {
   const { t } = useTranslation();
   const colors = useThemeColors();
   const router = useRouter();
   if (books.length === 0) return null;
   const height = Math.round(width * 1.5);
-  const preview = books.slice(0, 8);
+  const preview = expanded ? books : books.slice(0, 4);
   return (
     <View style={styles.shelfBlock}>
       <View style={styles.shelfHead}>
         <AppText style={styles.sectionLabel}>{title}</AppText>
-        <AppText variant="caption" color={colors.textMuted}>
-          {t('library.bookCount', { count })}
-        </AppText>
+        {onSeeAll && !expanded ? (
+          <Pressable onPress={onSeeAll} hitSlop={8}>
+            <AppText variant="caption" color={colors.primary}>
+              {t('home.seeAll')}
+            </AppText>
+          </Pressable>
+        ) : (
+          <AppText variant="caption" color={colors.textMuted}>
+            {t('library.bookCount', { count })}
+          </AppText>
+        )}
       </View>
       <View style={styles.coverGrid}>
         {preview.map((book) => (
@@ -947,9 +914,6 @@ function ShelfGrid({
             <View style={styles.coverShadow}>
               <BookCover uri={book.coverUrl} width={width} height={height} />
             </View>
-            <AppText numberOfLines={2} style={styles.coverTitle}>
-              {book.title}
-            </AppText>
           </Pressable>
         ))}
       </View>
@@ -1016,7 +980,7 @@ const styles = StyleSheet.create({
   },
   avatarInitials: {
     fontFamily: 'Georgia',
-    fontSize: 14,
+    fontSize: 22,
     fontWeight: '600',
   },
   sectionLabel: {
@@ -1068,10 +1032,6 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   tightBlock: {
-    gap: spacing.sm,
-  },
-  coverRow: {
-    flexDirection: 'row',
     gap: spacing.sm,
   },
   coverShadow: {
@@ -1134,17 +1094,17 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   avatar: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+    width: 76,
+    height: 76,
+    borderRadius: 38,
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
   },
   avatarImage: {
-    width: 42,
-    height: 42,
+    width: 76,
+    height: 76,
   },
   block: {
     gap: spacing.s12,

@@ -41,11 +41,12 @@ export function extractApiErrorMessage(
   error: unknown,
   fallback = 'Something went wrong.'
 ): string {
-  if (error instanceof ApiError) {
-    if (error.message) return error.message;
-  }
   if (error instanceof TypeError) {
-    return 'Could not reach the server. Is the backend running?';
+    return fallback;
+  }
+  if (error instanceof ApiError) {
+    if (error.status === 0 || isNetworkError(error)) return fallback;
+    if (error.message) return error.message;
   }
   if (error && typeof error === 'object' && 'message' in error) {
     const message = String((error as { message?: string }).message ?? '');
@@ -188,7 +189,7 @@ export async function apiRequest<T>(
       typeof data === 'object' && data && 'message' in data
         ? String((data as { message: string }).message)
         : stillHasToken
-          ? 'Could not reach the server. Is the backend running?'
+          ? 'Network request failed'
           : 'Unauthorized',
       { status: stillHasToken ? 0 : 401, data }
     );

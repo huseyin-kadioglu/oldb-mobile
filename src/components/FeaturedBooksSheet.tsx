@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -40,7 +40,10 @@ export function FeaturedBooksSheet({
   const insets = useSafeAreaInsets();
   const reduceMotion = useReduceMotion();
   const { width, height } = useWindowDimensions();
-  const cover = Math.floor((width - spacing.screen * 2 - spacing.sm * 2) / 3);
+  const cover = Math.min(
+    72,
+    Math.max(56, Math.floor((width - spacing.screen * 2 - spacing.sm * 3) / 4))
+  );
   const [query, setQuery] = useState('');
   const [books, setBooks] = useState<FeaturedBook[]>([]);
   const [picked, setPicked] = useState<number[]>([]);
@@ -60,19 +63,14 @@ export function FeaturedBooksSheet({
     const handle = setTimeout(() => {
       setLoading(true);
       getReadBooks(query)
-        .then((next) => setBooks(Array.isArray(next) ? next : []))
+        .then((next) => {
+          setBooks(Array.isArray(next) ? next : []);
+        })
         .catch((e) => setError(extractApiErrorMessage(e, t('common.error'))))
         .finally(() => setLoading(false));
     }, 250);
     return () => clearTimeout(handle);
   }, [query, t, visible]);
-
-  const byId = useMemo(() => {
-    const map = new Map<number, FeaturedBook>();
-    for (const book of books) map.set(book.id, book);
-    for (const book of selected) map.set(book.id, book);
-    return map;
-  }, [books, selected]);
 
   const toggle = (id: number) => {
     const index = picked.indexOf(id);
@@ -172,22 +170,17 @@ export function FeaturedBooksSheet({
                 const order = picked.indexOf(book.id);
                 const chosen = order >= 0;
                 return (
-                  <Pressable
-                    key={book.id}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: chosen }}
-                    onPress={() => toggle(book.id)}
-                    style={({ pressed }) => [
-                      styles.cell,
-                      { width: cover, transform: [{ scale: pressed && !reduceMotion ? 0.97 : 1 }] },
-                    ]}
-                  >
-                    <View
-                      style={[
+                  <View key={book.id} style={[styles.cell, { width: cover }]}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: chosen }}
+                      onPress={() => toggle(book.id)}
+                      style={({ pressed }) => [
                         styles.coverWrap,
                         chosen
                           ? { borderColor: colors.accent, borderWidth: 2 }
                           : { borderColor: 'transparent', borderWidth: 2 },
+                        { transform: [{ scale: pressed && !reduceMotion ? 0.97 : 1 }] },
                       ]}
                     >
                       <BookCover uri={book.coverUrl} width={cover - 4} height={Math.round((cover - 4) * 1.5)} />
@@ -198,25 +191,25 @@ export function FeaturedBooksSheet({
                           </AppText>
                         </View>
                       ) : null}
-                      {chosen && order > 0 ? (
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={t('profile.moveEarlier')}
-                          onPress={() => moveEarlier(book.id)}
-                          hitSlop={8}
-                          style={[styles.orderButton, { backgroundColor: colors.surface }]}
-                        >
-                          <FontAwesome name="chevron-up" size={11} color={colors.accent} />
-                        </Pressable>
-                      ) : null}
-                    </View>
+                    </Pressable>
+                    {chosen && order > 0 ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={t('profile.moveEarlier')}
+                        onPress={() => moveEarlier(book.id)}
+                        hitSlop={8}
+                        style={[styles.orderButton, { backgroundColor: colors.surface }]}
+                      >
+                        <FontAwesome name="chevron-up" size={11} color={colors.accent} />
+                      </Pressable>
+                    ) : null}
                     <AppText variant="caption" numberOfLines={1}>{book.title}</AppText>
                     {book.authorName ? (
                       <AppText variant="caption" color={colors.textSecondary} numberOfLines={1}>
                         {book.authorName}
                       </AppText>
                     ) : null}
-                  </Pressable>
+                  </View>
                 );
               })}
               </View>
@@ -269,6 +262,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   cell: {
+    position: 'relative',
     gap: 2,
   },
   coverWrap: {

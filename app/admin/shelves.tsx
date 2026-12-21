@@ -1,6 +1,6 @@
-import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet } from 'react-native';
+import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
 import { createEditorialShelf, listEditorialShelves } from '@/src/api/apiService';
@@ -10,14 +10,32 @@ import type { EditorialShelf } from '@/src/domain/types';
 import { useThemeColors } from '@/src/hooks/useThemeColors';
 import { spacing } from '@/src/theme';
 
+function matchesPlacement(
+  shelf: EditorialShelf,
+  placement: 'HOME' | 'DISCOVER'
+): boolean {
+  const value = shelf.placement || 'BOTH';
+  return value === placement || value === 'BOTH';
+}
+
 export default function AdminShelvesScreen() {
   const { t } = useTranslation();
   const colors = useThemeColors();
   const router = useRouter();
+  const navigation = useNavigation();
+  const params = useLocalSearchParams<{ placement?: string | string[] }>();
+  const rawPlacement = Array.isArray(params.placement) ? params.placement[0] : params.placement;
+  const placement: 'HOME' | 'DISCOVER' = rawPlacement === 'DISCOVER' ? 'DISCOVER' : 'HOME';
   const [items, setItems] = useState<EditorialShelf[]>([]);
   const [title, setTitle] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      title: placement === 'DISCOVER' ? t('admin.discoverShelves') : t('admin.homeShelves'),
+    });
+  }, [navigation, placement, t]);
 
   const load = useCallback(async () => {
     try {
@@ -35,10 +53,19 @@ export default function AdminShelvesScreen() {
     }, [load])
   );
 
+  const visible = useMemo(
+    () => items.filter((shelf) => matchesPlacement(shelf, placement)),
+    [items, placement]
+  );
+
   const create = async () => {
     setBusy(true);
     try {
-      const created = await createEditorialShelf({ title: title.trim(), sortOrder: items.length });
+      const created = await createEditorialShelf({
+        title: title.trim(),
+        sortOrder: visible.length,
+        placement,
+      });
       setTitle('');
       router.push({ pathname: '/admin/shelf/[id]', params: { id: String(created.id) } });
     } catch (e) {
@@ -53,6 +80,9 @@ export default function AdminShelvesScreen() {
       style={{ flex: 1, backgroundColor: colors.background }}
       contentContainerStyle={styles.content}
     >
+      <AppText color={colors.textSecondary}>
+        {placement === 'DISCOVER' ? t('admin.discoverSectionHint') : t('admin.homeSectionHint')}
+      </AppText>
       <Field label={t('admin.shelfTitle')} value={title} onChangeText={setTitle} />
       <PrimaryButton
         label={t('admin.createShelf')}
@@ -61,7 +91,7 @@ export default function AdminShelvesScreen() {
         disabled={!title.trim()}
       />
       {error ? <AppText color={colors.danger}>{error}</AppText> : null}
-      {items.map((shelf) => (
+      {visible.map((shelf) => (
         <Pressable
           key={shelf.id}
           onPress={() =>
@@ -76,12 +106,6 @@ export default function AdminShelvesScreen() {
               : shelf.status === 'INACTIVE'
                 ? t('admin.statusInactive')
                 : t('admin.statusDraft')}
-            {' · '}
-            {shelf.placement === 'HOME'
-              ? t('admin.placementHome')
-              : shelf.placement === 'DISCOVER'
-                ? t('admin.placementDiscover')
-                : t('admin.placementBoth')}
             {' · '}
             {t('library.bookCount', { count: shelf.itemCount ?? 0 })}
           </AppText>
