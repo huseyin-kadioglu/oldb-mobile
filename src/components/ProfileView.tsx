@@ -4,13 +4,15 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   useWindowDimensions,
   View,
 } from 'react-native';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -97,6 +99,7 @@ export function ProfileView({ username }: { username?: string }) {
   const { t } = useTranslation();
   const colors = useThemeColors();
   const router = useRouter();
+  const navigation = useNavigation();
   const { user, isAuthenticated, patchUser } = useAuth();
   const { generation, invalidate } = useDataRefresh();
   const own = !username || username === user?.username;
@@ -214,6 +217,65 @@ export function ProfileView({ username }: { username?: string }) {
     }
   };
 
+  const displayName = profile?.profileName || profile?.username || username;
+  const usernameHandle = profile?.username;
+  const listUser = profile?.username || user?.username || username;
+
+  const shareProfile = useCallback(async () => {
+    const handle = listUser || usernameHandle;
+    if (!handle) return;
+    const name = displayName || handle;
+    try {
+      await Share.share({
+        title: name,
+        message: `${name} (@${handle}) · OLDB`,
+      });
+    } catch {
+      // User dismissed the share sheet.
+    }
+  }, [displayName, listUser, usernameHandle]);
+
+  useEffect(() => {
+    navigation.setOptions({
+      headerRight: () => (
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('profile.share')}
+            onPress={() => {
+              void shareProfile();
+            }}
+            hitSlop={8}
+            style={{
+              minWidth: 44,
+              minHeight: 44,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Ionicons name="share-outline" size={20} color={colors.textSecondary} />
+          </Pressable>
+          {own ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('profile.settings')}
+              onPress={() => router.push('/settings')}
+              hitSlop={8}
+              style={{
+                minWidth: 44,
+                minHeight: 44,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <FontAwesome name="cog" size={18} color={colors.textSecondary} />
+            </Pressable>
+          ) : null}
+        </View>
+      ),
+    });
+  }, [colors.textSecondary, navigation, own, router, shareProfile, t]);
+
   if (!isAuthenticated && own) {
     return (
       <View style={[styles.padded, { backgroundColor: colors.background }]}>
@@ -258,7 +320,6 @@ export function ProfileView({ username }: { username?: string }) {
   const shopping = profile?.shoppingBooks ?? [];
   const readBooks = uniqueBooks(profile?.readBooks ?? []);
   const libraryBooks = uniqueBooks(profile?.libraryBooks ?? []);
-  const listUser = profile?.username || user?.username || username;
   const libraryCount = libraryBooks.length;
 
   const submitReport = async (reason: ReportReasonCode) => {
@@ -322,8 +383,6 @@ export function ProfileView({ username }: { username?: string }) {
     router.push({ pathname: screen, params: { username: listUser } });
   };
 
-  const displayName = profile?.profileName || profile?.username || username;
-  const usernameHandle = profile?.username;
   const showUsername =
     !!usernameHandle &&
     usernameHandle.trim().toLocaleLowerCase() !== (displayName || '').trim().toLocaleLowerCase();
@@ -610,6 +669,18 @@ export function ProfileView({ username }: { username?: string }) {
               </View>
             </View>
           ) : null}
+
+          {historyList.length > 0 ? (
+            <View style={styles.shelfBlock}>
+              <SectionHead
+                title={t('profile.history')}
+                onSeeAll={historyList.length > 3 ? () => openList('/history/[username]') : undefined}
+              />
+              {historyList.slice(0, 3).map((item) => (
+                <HistoryRow key={`${item.bookId}-${item.readDate}`} item={item} />
+              ))}
+            </View>
+          ) : null}
         </View>
       ) : null}
 
@@ -653,10 +724,7 @@ export function ProfileView({ username }: { username?: string }) {
             expanded={!!expandedShelves.favorites}
             onSeeAll={
               favorites.length > 4
-                ? () =>
-                    own
-                      ? router.push({ pathname: '/(tabs)/library', params: { shelf: 'favorites' } })
-                      : setExpandedShelves((current) => ({ ...current, favorites: true }))
+                ? () => setExpandedShelves((current) => ({ ...current, favorites: true }))
                 : undefined
             }
           />
@@ -980,7 +1048,7 @@ const styles = StyleSheet.create({
   },
   avatarInitials: {
     fontFamily: 'Georgia',
-    fontSize: 22,
+    fontSize: 18,
     fontWeight: '600',
   },
   sectionLabel: {
@@ -1094,17 +1162,17 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   avatar: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
   },
   avatarImage: {
-    width: 76,
-    height: 76,
+    width: 56,
+    height: 56,
   },
   block: {
     gap: spacing.s12,

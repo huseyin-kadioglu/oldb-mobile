@@ -35,6 +35,9 @@ export type ThemeColors = {
   tabInactive: string;
   danger: string;
   overlay: string;
+  statRead: string;
+  statLibrary: string;
+  statLike: string;
 };
 
 export const lightColors: ThemeColors = {
@@ -53,6 +56,9 @@ export const lightColors: ThemeColors = {
   tabInactive: palette.mutedTaupe,
   danger: palette.danger,
   overlay: 'rgba(48, 42, 34, 0.45)',
+  statRead: '#5E7F66',
+  statLibrary: '#5E8499',
+  statLike: '#B87945',
 };
 
 export const darkColors: ThemeColors = {
@@ -71,6 +77,9 @@ export const darkColors: ThemeColors = {
   tabInactive: '#8E8372',
   danger: '#D98989',
   overlay: 'rgba(18, 16, 13, 0.62)',
+  statRead: '#83A58A',
+  statLibrary: '#7FA6BD',
+  statLike: '#D99A61',
 };
 
 export function getThemeColors(scheme: ColorSchemeName): ThemeColors {

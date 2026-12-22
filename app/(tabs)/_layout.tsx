@@ -65,6 +65,10 @@ function FindReadersButton() {
   );
 }
 
+export const unstable_settings = {
+  initialRouteName: 'index',
+};
+
 export default function TabLayout() {
   const { t } = useTranslation();
   const colors = useThemeColors();

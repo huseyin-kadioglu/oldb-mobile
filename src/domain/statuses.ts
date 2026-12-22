@@ -9,7 +9,6 @@ export const BookActivityStatus = {
   READLIST: 'READLIST',
   LIBRARY: 'LIBRARY',
   SHOPPING: 'SHOPPING',
-  DROPPED: 'DROPPED',
   LIKE: 'LIKE',
   FAVOURITE: 'FAVOURITE',
   COMPLETED: 'COMPLETED',
@@ -25,7 +24,6 @@ export const LibraryListType = {
   readlist: 'readlist',
   read: 'read',
   completed: 'completed',
-  dropped: 'dropped',
   favorites: 'favorites',
 } as const;
 
@@ -38,7 +36,6 @@ export type LibraryShelfId =
   | 'completed'
   | 'library'
   | 'shopping'
-  | 'dropped'
   | 'favorites';
 
 export const SHELF_TO_LIST_TYPE: Record<LibraryShelfId, LibraryListTypeValue> = {
@@ -47,7 +44,6 @@ export const SHELF_TO_LIST_TYPE: Record<LibraryShelfId, LibraryListTypeValue> = 
   completed: LibraryListType.read,
   library: LibraryListType.library,
   shopping: LibraryListType.shopping,
-  dropped: LibraryListType.dropped,
   favorites: LibraryListType.favorites,
 };
 

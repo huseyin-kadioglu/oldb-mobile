@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
-  FlatList,
   Pressable,
+  ScrollView,
+  type ScrollViewInstance,
   Share,
   StyleSheet,
   TextInput,
@@ -23,16 +24,10 @@ import {
 } from '@/src/api/apiService';
 import { extractApiErrorMessage } from '@/src/api/client';
 import { BookCard } from '@/src/components/BookCard';
-import {
-  COLLECTION_SHELVES,
-  READING_SHELVES,
-  ShelfPickerSheet,
-} from '@/src/components/ShelfPickerSheet';
 import { ProgressModal } from '@/src/components/ProgressModal';
 import { Toast, type ToastTone } from '@/src/components/Toast';
 import {
   AppText,
-  BookCover,
   EmptyState,
   LoadingBlock,
   PrimaryButton,
@@ -40,27 +35,28 @@ import {
 import { useAuth } from '@/src/context/AuthContext';
 import { useDataRefresh } from '@/src/context/DataRefreshContext';
 import { BookActivityStatus, type LibraryShelfId } from '@/src/domain/statuses';
-import {
-  isCurrentlyReading,
-  readingBookId,
-  type BookDto,
-  type ContinueReadingBook,
-} from '@/src/domain/types';
+import { type BookDto, type ContinueReadingBook } from '@/src/domain/types';
 import { useThemeColors } from '@/src/hooks/useThemeColors';
 import { coverWidthFor } from '@/src/storage/gridColumns';
+import {
+  LIBRARY_SHELF_ICONS,
+  LIBRARY_SHELF_ORDER,
+  loadOpenShelves,
+  saveOpenShelves,
+} from '@/src/storage/libraryShelves';
 import { radii, spacing, typography } from '@/src/theme';
 
 type SortId = 'titleAsc' | 'titleDesc' | 'authorAsc';
-type ViewMode = 'grid' | 'list';
 
-const SHELF_ACTION: Record<LibraryShelfId, string> = {
+const GRID_COLUMNS = 6;
+const GRID_GAP = spacing.xs;
+const GRID_PREVIEW_LIMIT = 24;
+const GRID_MAX_COVER = 96;
+
+const SHELF_ACTION: Partial<Record<LibraryShelfId, string>> = {
   library: BookActivityStatus.LIBRARY,
   shopping: BookActivityStatus.SHOPPING,
-  favorites: BookActivityStatus.FAVOURITE,
-  reading: BookActivityStatus.READLIST,
-  want: BookActivityStatus.READLIST,
   completed: BookActivityStatus.READ,
-  dropped: BookActivityStatus.DROPPED,
 };
 
 function uniqueBooks(books: BookDto[]): BookDto[] {
@@ -72,21 +68,6 @@ function uniqueBooks(books: BookDto[]): BookDto[] {
     next.push(book);
   }
   return next;
-}
-
-function fromReading(book: ContinueReadingBook): BookDto | null {
-  const id = readingBookId(book);
-  if (id == null) return null;
-  return {
-    id,
-    title: book.title,
-    authorName: book.authorName ?? undefined,
-    authorId: book.authorId ?? undefined,
-    coverUrl: book.coverUrl,
-    pageCount: book.pageCount,
-    currentPage: book.currentPage,
-    readingStartedAt: book.readingStartedAt,
-  };
 }
 
 function sortBooks(books: BookDto[], sort: SortId): BookDto[] {
@@ -119,49 +100,91 @@ export default function LibraryScreen() {
   const { user, isAuthenticated } = useAuth();
   const { generation, invalidate } = useDataRefresh();
   const { width } = useWindowDimensions();
-  const coverWidth = coverWidthFor(width, 4, spacing.screen, spacing.sm);
+  // Phones: exactly 6 columns. Wide web/tablet screens: cap the cover so it stays compact.
+  const coverWidth = Math.min(
+    coverWidthFor(width, GRID_COLUMNS, spacing.screen, GRID_GAP),
+    GRID_MAX_COVER
+  );
 
   const params = useLocalSearchParams<{ shelf?: string | string[] }>();
   const requestedShelf = Array.isArray(params.shelf) ? params.shelf[0] : params.shelf;
-  const [shelf, setShelf] = useState<LibraryShelfId>('library');
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const sectionY = useRef<Partial<Record<LibraryShelfId, number>>>({});
+  const [openShelves, setOpenShelves] = useState<LibraryShelfId[]>([]);
+  const [openLoaded, setOpenLoaded] = useState(false);
+  const [expandedAll, setExpandedAll] = useState<LibraryShelfId[]>([]);
+  const [scrollTarget, setScrollTarget] = useState<LibraryShelfId | null>(null);
+  const [layoutTick, setLayoutTick] = useState(0);
   const [shelves, setShelves] = useState<Partial<Record<LibraryShelfId, BookDto[]>>>({});
   const [ratings, setRatings] = useState<Record<number, number>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
-  const [shelfOpen, setShelfOpen] = useState(false);
   const [sort, setSort] = useState<SortId>('titleAsc');
-  const [viewMode, setViewMode] = useState<ViewMode>('grid');
   const [progressBook, setProgressBook] = useState<ContinueReadingBook | null>(null);
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [toast, setToast] = useState<{ message: string; tone: ToastTone } | null>(null);
 
-  const isShopping = shelf === 'shopping';
+  const shoppingOpen = openShelves.includes('shopping');
 
   useEffect(() => {
+    let mounted = true;
+    loadOpenShelves().then((saved) => {
+      if (!mounted) return;
+      setOpenShelves(saved);
+      setOpenLoaded(true);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!openLoaded) return;
+    saveOpenShelves(openShelves);
+  }, [openLoaded, openShelves]);
+
+  useEffect(() => {
+    if (!openLoaded) return;
     if (
-      requestedShelf === 'reading' ||
-      requestedShelf === 'want' ||
       requestedShelf === 'completed' ||
       requestedShelf === 'library' ||
-      requestedShelf === 'shopping' ||
-      requestedShelf === 'dropped' ||
-      requestedShelf === 'favorites'
+      requestedShelf === 'shopping'
     ) {
-      setShelf(requestedShelf);
+      const id = requestedShelf;
+      setOpenShelves((current) => (current.includes(id) ? current : [...current, id]));
+      setScrollTarget(id);
     }
-  }, [requestedShelf]);
+  }, [openLoaded, requestedShelf]);
 
   useEffect(() => {
-    if (isShopping) {
-      setViewMode('list');
-    } else {
+    if (!scrollTarget || loading) return;
+    const y = sectionY.current[scrollTarget];
+    if (y == null) return;
+    scrollRef.current?.scrollTo({ y: Math.max(0, y - spacing.sm), animated: true });
+    setScrollTarget(null);
+  }, [layoutTick, loading, scrollTarget]);
+
+  useEffect(() => {
+    if (!shoppingOpen) {
       setSelectMode(false);
       setSelectedIds([]);
     }
-  }, [isShopping]);
+  }, [shoppingOpen]);
+
+  const toggleShelf = useCallback((id: LibraryShelfId) => {
+    setOpenShelves((current) =>
+      current.includes(id) ? current.filter((item) => item !== id) : [...current, id]
+    );
+  }, []);
+
+  const toggleExpandedAll = useCallback((id: LibraryShelfId) => {
+    setExpandedAll((current) =>
+      current.includes(id) ? current.filter((item) => item !== id) : [...current, id]
+    );
+  }, []);
 
   const showToast = useCallback((message: string, tone: ToastTone = 'info') => {
     setToast({ message, tone });
@@ -177,43 +200,25 @@ export default function LibraryScreen() {
     setError(null);
     try {
       const username = user.username;
-      const [summary, readlist, completed, owned, shopping, dropped, favorites] =
-        await Promise.all([
-          getProfileSummary(),
-          getProfileBookList(username, 'readlist'),
-          getProfileBookList(username, 'read'),
-          getProfileBookList(username, 'library'),
-          getProfileBookList(username, 'shopping'),
-          getProfileBookList(username, 'dropped'),
-          getProfileBookList(username, 'favorites'),
-        ]);
-      const readingBooks = (summary.continueReading ?? [])
-        .filter((book) =>
-          isCurrentlyReading({
-            currentPage: book.currentPage,
-            readingStartedAt: book.readingStartedAt,
-          })
-        )
-        .map(fromReading)
-        .filter((book): book is BookDto => book != null);
-      const readingIds = new Set(readingBooks.map((book) => book.id));
+      // Favorites are not a shelf here, but long-press needs to know the favorite state.
+      const [summary, completed, owned, shopping, favorites] = await Promise.all([
+        getProfileSummary(),
+        getProfileBookList(username, 'read'),
+        getProfileBookList(username, 'library'),
+        getProfileBookList(username, 'shopping'),
+        getProfileBookList(username, 'favorites'),
+      ]);
       const nextRatings: Record<number, number> = {};
       for (const review of summary.reviews ?? []) {
         if (review.bookId && (review.rating ?? 0) > 0) {
           nextRatings[review.bookId] = Number(review.rating);
         }
       }
-      const want = uniqueBooks(
-        (Array.isArray(readlist) ? readlist : []).filter((book) => !readingIds.has(book.id))
-      );
       setRatings(nextRatings);
       setShelves({
-        reading: uniqueBooks(readingBooks),
-        want,
         completed: uniqueBooks(Array.isArray(completed) ? completed : []),
         library: uniqueBooks(Array.isArray(owned) ? owned : []),
         shopping: uniqueBooks(Array.isArray(shopping) ? shopping : []),
-        dropped: uniqueBooks(Array.isArray(dropped) ? dropped : []),
         favorites: uniqueBooks(Array.isArray(favorites) ? favorites : []),
       });
     } catch (e) {
@@ -240,19 +245,25 @@ export default function LibraryScreen() {
 
   const counts = useMemo(() => {
     const next: Partial<Record<LibraryShelfId, number>> = {};
-    for (const option of [...COLLECTION_SHELVES, ...READING_SHELVES]) {
-      next[option.id] = shelves[option.id]?.length ?? 0;
+    for (const id of LIBRARY_SHELF_ORDER) {
+      next[id] = shelves[id]?.length ?? 0;
     }
     return next;
   }, [shelves]);
 
-  const books = useMemo(() => {
+  const searching = query.trim().length > 0;
+
+  const visibleShelves = useMemo(() => {
     const q = query.trim().toLocaleLowerCase();
-    const source = (shelves[shelf] ?? [])
-      .map((book) => (ratings[book.id] ? { ...book, rating: ratings[book.id] } : book))
-      .filter((book) => matchesQuery(book, q));
-    return sortBooks(source, sort);
-  }, [query, ratings, shelf, shelves, sort]);
+    const next: Partial<Record<LibraryShelfId, BookDto[]>> = {};
+    for (const id of LIBRARY_SHELF_ORDER) {
+      const source = (shelves[id] ?? [])
+        .map((book) => (ratings[book.id] ? { ...book, rating: ratings[book.id] } : book))
+        .filter((book) => matchesQuery(book, q));
+      next[id] = sortBooks(source, sort);
+    }
+    return next;
+  }, [query, ratings, shelves, sort]);
 
   const openSortMenu = () => {
     Alert.alert(t('library.sort'), undefined, [
@@ -400,7 +411,7 @@ export default function LibraryScreen() {
     );
   };
 
-  const openQuickActions = (book: BookDto) => {
+  const openQuickActions = (book: BookDto, shelf: LibraryShelfId) => {
     if (selectMode) {
       toggleSelected(book.id);
       return;
@@ -451,7 +462,8 @@ export default function LibraryScreen() {
       },
     ];
 
-    if (shelf !== 'favorites') {
+    const shelfAction = SHELF_ACTION[shelf];
+    if (shelfAction) {
       buttons.push({
         text: t('library.actions.removeFromShelf'),
         style: 'destructive',
@@ -460,7 +472,7 @@ export default function LibraryScreen() {
             await toggleShelfStatus({
               bookId: book.id,
               authorId: book.authorId,
-              actionType: SHELF_ACTION[shelf],
+              actionType: shelfAction,
             });
             await reloadAndBump();
           } catch (e) {
@@ -528,186 +540,180 @@ export default function LibraryScreen() {
             </Pressable>
           ) : null}
         </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('library.sort')}
+          onPress={openSortMenu}
+          hitSlop={8}
+          style={styles.toolHit}
+        >
+          <FontAwesome name="sort" size={18} color={colors.accent} />
+        </Pressable>
       </View>
 
-      {loading && books.length === 0 ? (
+      {loading && Object.values(shelves).every((list) => !list || list.length === 0) ? (
         <LoadingBlock />
       ) : (
-        <FlatList
-          key={viewMode}
-          data={books}
-          keyExtractor={(item) => String(item.id)}
-          numColumns={viewMode === 'grid' ? 4 : 1}
+        <ScrollView
+          ref={scrollRef}
           keyboardDismissMode="on-drag"
+          keyboardShouldPersistTaps="handled"
           contentContainerStyle={[
             styles.list,
             { paddingBottom: insets.bottom + spacing.xl },
           ]}
-          columnWrapperStyle={
-            viewMode === 'grid' && books.length > 0 ? styles.row : undefined
-          }
-          ListHeaderComponent={
-            <View style={styles.header}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('library.selectShelf')}
-                onPress={() => setShelfOpen(true)}
-                style={({ pressed }) => [
-                  styles.shelfTitle,
-                  { opacity: pressed ? 0.72 : 1 },
-                ]}
-              >
-                <View style={styles.shelfTitleRow}>
-                  <AppText variant="sectionTitle" numberOfLines={1} style={styles.shelfName}>
-                    {t(`library.shelves.${shelf}`)}
-                  </AppText>
-                  <FontAwesome name="chevron-down" size={12} color={colors.accent} />
-                </View>
-                <AppText variant="caption" color={colors.textSecondary}>
-                  {t('library.bookCount', { count: books.length })}
-                </AppText>
-              </Pressable>
+        >
+          {error ? <EmptyState message={error} /> : null}
 
-              <View style={styles.tools}>
-                {isShopping ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={
-                      selectMode
-                        ? t('library.shopping.cancelSelect')
-                        : t('library.shopping.select')
-                    }
-                    onPress={() => {
-                      if (selectMode) exitSelectMode();
-                      else setSelectMode(true);
-                    }}
-                    hitSlop={8}
-                    style={styles.toolHit}
-                  >
-                    <FontAwesome
-                      name={selectMode ? 'times' : 'check-square-o'}
-                      size={16}
-                      color={colors.accent}
-                    />
-                  </Pressable>
-                ) : null}
-                {isShopping && !selectMode ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={t('library.shopping.share')}
-                    onPress={() => {
-                      void shareShoppingList();
-                    }}
-                    hitSlop={8}
-                    style={styles.toolHit}
-                  >
-                    <FontAwesome name="share-alt" size={15} color={colors.accent} />
-                  </Pressable>
-                ) : null}
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t('library.sort')}
-                  onPress={openSortMenu}
-                  hitSlop={8}
-                  style={styles.toolHit}
-                >
-                  <FontAwesome name="sort" size={16} color={colors.accent} />
-                </Pressable>
-                {!selectMode ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={
-                      viewMode === 'grid' ? t('library.viewList') : t('library.viewGrid')
-                    }
-                    onPress={() =>
-                      setViewMode((current) => (current === 'grid' ? 'list' : 'grid'))
-                    }
-                    hitSlop={8}
-                    style={styles.toolHit}
-                  >
-                    <FontAwesome
-                      name={viewMode === 'grid' ? 'th-large' : 'bars'}
-                      size={15}
-                      color={colors.accent}
-                    />
-                  </Pressable>
-                ) : null}
-              </View>
-            </View>
-          }
-          ListEmptyComponent={
-            loading ? undefined : <EmptyState message={error ?? t('library.empty')} />
-          }
-          renderItem={({ item }) => {
-            const selected = selectedIds.includes(item.id);
-            if (viewMode === 'grid' && !selectMode) {
-              return (
-                <BookCard
-                  book={item}
-                  width={coverWidth}
-                  hideAuthor
-                  hideRating
-                  onLongPress={() => openQuickActions(item)}
-                />
-              );
-            }
+          {LIBRARY_SHELF_ORDER.map((id) => {
+            const list = visibleShelves[id] ?? [];
+            const total = counts[id] ?? 0;
+            if (searching && list.length === 0) return null;
+            const isOpen = searching || openShelves.includes(id);
+            const isShoppingShelf = id === 'shopping';
+            const showAllBooks = expandedAll.includes(id);
+            const shown =
+              showAllBooks || searching
+                ? list
+                : list.slice(0, GRID_PREVIEW_LIMIT);
+            const hidden = list.length - shown.length;
+
             return (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={selectMode ? { selected } : undefined}
-                onPress={() => onBookPress(item)}
-                onLongPress={() => {
-                  if (isShopping && !selectMode) {
-                    setSelectMode(true);
-                    setSelectedIds([item.id]);
-                    return;
-                  }
-                  openQuickActions(item);
+              <View
+                key={id}
+                style={styles.section}
+                onLayout={(event) => {
+                  sectionY.current[id] = event.nativeEvent.layout.y;
+                  setLayoutTick((tick) => tick + 1);
                 }}
-                style={({ pressed }) => [
-                  styles.listRow,
-                  {
-                    opacity: pressed ? 0.72 : 1,
-                    borderColor: selected ? colors.accent : 'transparent',
-                  },
-                  selectMode ? styles.listRowSelect : null,
-                ]}
               >
-                {selectMode ? (
-                  <View
-                    style={[
-                      styles.check,
-                      {
-                        borderColor: selected ? colors.accent : colors.border,
-                        backgroundColor: selected ? colors.accent : 'transparent',
-                      },
-                    ]}
+                <View style={[styles.sectionHeader, { borderBottomColor: colors.border }]}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: isOpen }}
+                    onPress={() => toggleShelf(id)}
+                    style={({ pressed }) => [styles.sectionTitle, { opacity: pressed ? 0.72 : 1 }]}
                   >
-                    {selected ? (
-                      <FontAwesome name="check" size={11} color="#111" />
-                    ) : null}
-                  </View>
-                ) : null}
-                <BookCover uri={item.coverUrl} width={40} height={60} />
-                <View style={styles.listMeta}>
-                  <AppText numberOfLines={2}>{item.title}</AppText>
-                  {item.authorName ? (
-                    <AppText
-                      variant="caption"
-                      color={colors.textSecondary}
-                      numberOfLines={1}
-                    >
-                      {item.authorName}
+                    <FontAwesome
+                      name={isOpen ? 'chevron-down' : 'chevron-right'}
+                      size={11}
+                      color={colors.accent}
+                      style={styles.chevron}
+                    />
+                    <FontAwesome
+                      name={(LIBRARY_SHELF_ICONS[id] ?? 'book') as React.ComponentProps<typeof FontAwesome>['name']}
+                      size={14}
+                      color={isShoppingShelf ? colors.accent : colors.textSecondary}
+                    />
+                    <AppText variant="sectionTitle" numberOfLines={1} style={styles.sectionName}>
+                      {t(`library.shelves.${id}`)}
                     </AppText>
+                    <View style={[styles.countBadge, { backgroundColor: colors.surfaceElevated }]}>
+                      <AppText variant="caption" color={colors.textSecondary}>
+                        {searching ? list.length : total}
+                      </AppText>
+                    </View>
+                  </Pressable>
+
+                  {isShoppingShelf && isOpen && total > 0 ? (
+                    <View style={styles.tools}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={
+                          selectMode
+                            ? t('library.shopping.cancelSelect')
+                            : t('library.shopping.select')
+                        }
+                        onPress={() => {
+                          if (selectMode) exitSelectMode();
+                          else setSelectMode(true);
+                        }}
+                        hitSlop={8}
+                        style={styles.toolHit}
+                      >
+                        <FontAwesome
+                          name={selectMode ? 'times' : 'check-square-o'}
+                          size={16}
+                          color={colors.accent}
+                        />
+                      </Pressable>
+                      {!selectMode ? (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={t('library.shopping.share')}
+                          onPress={() => {
+                            void shareShoppingList();
+                          }}
+                          hitSlop={8}
+                          style={styles.toolHit}
+                        >
+                          <FontAwesome name="share-alt" size={15} color={colors.accent} />
+                        </Pressable>
+                      ) : null}
+                    </View>
                   ) : null}
                 </View>
-              </Pressable>
+
+                {isOpen ? (
+                  list.length === 0 ? (
+                    <AppText variant="caption" color={colors.textMuted} style={styles.emptyShelf}>
+                      {t('library.empty')}
+                    </AppText>
+                  ) : (
+                    <View>
+                      <View style={styles.grid}>
+                        {shown.map((item) => {
+                          const selected = isShoppingShelf && selectedIds.includes(item.id);
+                          return (
+                            <BookCard
+                              key={item.id}
+                              book={item}
+                              width={coverWidth}
+                              hideAuthor
+                              hideRating
+                              compact
+                              selected={selectMode && selected}
+                              onPress={
+                                isShoppingShelf && selectMode
+                                  ? () => onBookPress(item)
+                                  : undefined
+                              }
+                              onLongPress={() => {
+                                if (isShoppingShelf && !selectMode) {
+                                  setSelectMode(true);
+                                  setSelectedIds([item.id]);
+                                  return;
+                                }
+                                openQuickActions(item, id);
+                              }}
+                            />
+                          );
+                        })}
+                      </View>
+                      {hidden > 0 || (showAllBooks && list.length > GRID_PREVIEW_LIMIT) ? (
+                        <Pressable
+                          accessibilityRole="button"
+                          onPress={() => toggleExpandedAll(id)}
+                          hitSlop={8}
+                          style={styles.showMore}
+                        >
+                          <AppText variant="caption" color={colors.accent}>
+                            {showAllBooks
+                              ? t('library.showLess')
+                              : t('library.showAll', { count: list.length })}
+                          </AppText>
+                        </Pressable>
+                      ) : null}
+                    </View>
+                  )
+                ) : null}
+              </View>
             );
-          }}
-        />
+          })}
+        </ScrollView>
       )}
 
-      {isShopping && selectMode ? (
+      {shoppingOpen && selectMode ? (
         <View
           style={[
             styles.bulkBar,
@@ -761,14 +767,6 @@ export default function LibraryScreen() {
         </View>
       ) : null}
 
-      <ShelfPickerSheet
-        visible={shelfOpen}
-        selected={shelf}
-        counts={counts}
-        onSelect={setShelf}
-        onClose={() => setShelfOpen(false)}
-      />
-
       <ProgressModal
         visible={!!progressBook}
         book={progressBook}
@@ -787,11 +785,15 @@ export default function LibraryScreen() {
 
 const styles = StyleSheet.create({
   searchWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
     paddingHorizontal: spacing.screen,
     paddingTop: spacing.sm,
     marginBottom: spacing.sm,
   },
   searchField: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
@@ -816,28 +818,65 @@ const styles = StyleSheet.create({
   },
   header: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.md,
-    marginBottom: spacing.md,
+    marginBottom: spacing.xs,
   },
-  shelfTitle: {
+  section: {
+    marginBottom: spacing.s12,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    marginBottom: spacing.sm,
+  },
+  sectionTitle: {
     flex: 1,
-    gap: 2,
-  },
-  shelfTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
+    minHeight: 44,
   },
-  shelfName: {
+  chevron: {
+    width: 12,
+  },
+  sectionName: {
     flexShrink: 1,
+    fontSize: 17,
+  },
+  countBadge: {
+    minWidth: 24,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
+    borderRadius: radii.sm,
+    alignItems: 'center',
+  },
+  emptyShelf: {
+    paddingVertical: spacing.sm,
+  },
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: GRID_GAP,
+    rowGap: spacing.sm,
+  },
+  showMore: {
+    alignSelf: 'center',
+    minHeight: 36,
+    justifyContent: 'center',
+    marginTop: spacing.xs,
+  },
+  listTitle: {
+    fontSize: 14,
   },
   tools: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
-    paddingTop: 4,
   },
   toolHit: {
     minWidth: 36,
@@ -845,16 +884,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  row: {
-    justifyContent: 'flex-start',
-    gap: spacing.sm,
-    marginBottom: spacing.sm,
-  },
   listRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.s12,
-    paddingVertical: spacing.sm,
+    paddingVertical: spacing.xs,
   },
   listRowSelect: {
     borderWidth: StyleSheet.hairlineWidth,

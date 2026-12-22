@@ -89,7 +89,14 @@
     "bestsellersWeekly": "Weekly bestsellers",
     "bestsellersMonthly": "Monthly bestsellers",
     "mostRead": "Most read",
+    "mostReadWeek": "Most read this week",
     "mostReadMonth": "Most read this month",
+    "mostReadAllTime": "Most read of all time",
+    "oldbReading": "What OLDB is reading now",
+    "libraryEssentials": "Library essentials",
+    "mostFavourited": "Most favourited",
+    "readersRadar": "On readers' radar",
+    "topRated": "Highest rated",
     "mostReadYear": "Most read this year",
     "sourceRange": "{{source}} · {{start}} – {{end}}",
     "manualSelection": "Manual selection",
@@ -101,7 +108,10 @@
   "ranking": {
     "title": "Ranking",
     "empty": "No published list.",
-    "loadError": "Could not load ranking."
+    "loadError": "Could not load ranking.",
+    "radarNote": "Books added to want-to-read or shopping lists in the last 7 days. The same person counts once if they used both lists. Older rows without an added date are left out.",
+    "topRatedNote": "Books with at least 3 ratings, ordered by a weighted score pulled toward the catalog average.",
+    "favouriteNote": "Unique readers who added the book to favourites, not the four showcase books on a profile."
   },
   "store": {
     "whereToBuy": "Where can I buy?",
@@ -158,6 +168,8 @@
     "shelfCount": "{{label}} · {{count}}",
     "chipCount": "{{label}} {{count}}",
     "bookCount": "{{count}} books",
+    "showAll": "Show all ({{count}})",
+    "showLess": "Show less",
     "searchPlaceholder": "Search your books",
     "selectShelf": "Choose shelf",
     "sort": "Sort",
@@ -203,7 +215,6 @@
       "completed": "Completed",
       "library": "Owned",
       "shopping": "To buy",
-      "dropped": "Dropped",
       "favorites": "Favorites"
     }
   },
@@ -221,7 +232,6 @@
     "markWantHint": "Save it for later.",
     "markRead": "Read",
     "markReadHint": "Mark it when you have finished.",
-    "markDropped": "Dropped",
     "readingAction": "Reading",
     "libraryAction": "In library",
     "shoppingAction": "To buy",
@@ -269,7 +279,10 @@
     "empty": "Be the first to write about this book.",
     "count": "Reviews ({{count}})",
     "hideKeyboard": "Hide keyboard",
-    "authorTitle": "Author comments"
+    "authorTitle": "Author comments",
+    "readMore": "Read more",
+    "readLess": "Show less",
+    "block": "Block"
   },
   "author": {
     "books": "Works",
@@ -325,6 +338,7 @@
     "streakDays": "{{count}} days",
     "guestHint": "Sign in to see your profile and shelves.",
     "edit": "Edit profile",
+    "share": "Share",
     "username": "Username",
     "email": "Email",
     "changePhoto": "Change photo",
@@ -394,7 +408,7 @@
     "empty": "No activity from the people you follow yet.",
     "emptyTitle": "Widen your reading world",
     "emptyBody": "See the books, ratings, and reviews of readers you follow here.",
-    "emptyFollowing": "Reading activity from people you follow will show up here.",
+    "emptyFollowing": "The last week of activity from people you follow will show up here.",
     "one": {
       "LIKE": "{{name}} liked {{title}}.",
       "LIBRARY": "{{name}} added {{title}} to their library.",
@@ -417,7 +431,6 @@
       "READLIST": "{{actor}}added {{title}} to their reading list",
       "LIBRARY": "{{actor}}added {{title}} to their library",
       "SHOPPING": "{{actor}}added {{title}} to their shopping list",
-      "DROPPED": "{{actor}}marked {{title}} as dropped",
       "FAVOURITE": "{{actor}}added {{title}} to their favorites",
       "LIKE": "{{actor}}liked {{title}}",
       "REVIEW": "{{actor}}reviewed {{title}}",
@@ -428,7 +441,6 @@
     "READLIST": "Reading list",
     "LIBRARY": "Library",
     "SHOPPING": "Shopping",
-    "DROPPED": "Dropped",
     "FAVOURITE": "Favorite",
     "LIKE": "Like"
   },

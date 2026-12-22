@@ -201,6 +201,9 @@ export type GroupedActivity = {
   occurredAt?: string;
   bookCount?: number;
   books?: FeaturedBook[];
+  rating?: number | null;
+  comment?: string | null;
+  spoiler?: boolean;
 };
 
 export type GroupedActivityPage = {
@@ -285,8 +288,13 @@ export type BookDto = {
   inReadList?: boolean;
   inLibrary?: boolean;
   inShopping?: boolean;
-  dropped?: boolean;
   rating?: number | null;
+  readCount?: number | null;
+  libraryCount?: number | null;
+  likeCount?: number | null;
+  howManyPplLiked?: number | null;
+  currentlyReadingCount?: number | null;
+  favoriteCount?: number | null;
 };
 
 export type DiscoverPage = {
@@ -322,6 +330,9 @@ export type CommunityBook = {
   coverUrl?: string | null;
   authorId?: number | null;
   authorName?: string | null;
+  readCount?: number | null;
+  libraryCount?: number | null;
+  likeCount?: number | null;
 };
 
 export type RankedBook = {
@@ -333,6 +344,9 @@ export type RankedBook = {
   authorName?: string | null;
   publicationYear?: number | null;
   uniqueReaders?: number | null;
+  readCount?: number | null;
+  libraryCount?: number | null;
+  likeCount?: number | null;
 };
 
 export type RankedShelf = {
@@ -399,8 +413,15 @@ export type HomeFeed = {
   becauseYouRead?: CommunityBook[];
   bestsellersWeekly?: RankedShelf | null;
   bestsellersMonthly?: RankedShelf | null;
+  mostReadThisWeek?: RankedShelf | null;
   mostReadThisMonth?: RankedShelf | null;
   mostReadThisYear?: RankedShelf | null;
+  mostReadAllTime?: RankedShelf | null;
+  currentlyReading?: RankedShelf | null;
+  libraryEssentials?: RankedShelf | null;
+  mostFavourited?: RankedShelf | null;
+  readersRadar?: RankedShelf | null;
+  topRated?: RankedShelf | null;
   editorialShelves?: EditorialShelf[];
 };
 

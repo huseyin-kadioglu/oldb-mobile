@@ -23,6 +23,10 @@ export function BookCard({
   hideRating,
   showProgress,
   preferUserRating,
+  compact,
+  showLibraryMark,
+  selected,
+  onPress,
   onLongPress,
 }: {
   book: BookDto;
@@ -31,6 +35,12 @@ export function BookCard({
   hideRating?: boolean;
   showProgress?: boolean;
   preferUserRating?: boolean;
+  /** Denser caption for 5-6 column grids. */
+  compact?: boolean;
+  /** Gold library mark for books the viewer owns. */
+  showLibraryMark?: boolean;
+  selected?: boolean;
+  onPress?: () => void;
   onLongPress?: () => void;
 }) {
   const colors = useThemeColors();
@@ -47,14 +57,34 @@ export function BookCard({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={book.title}
-      onPress={() => router.push(`/book/${book.id}`)}
+      onPress={() => (onPress ? onPress() : router.push(`/book/${book.id}`))}
       onLongPress={onLongPress}
       delayLongPress={280}
       style={({ pressed }) => [styles.cell, { width, opacity: pressed ? 0.72 : 1 }]}
     >
-      <BookCover uri={book.coverUrl} width={width} height={height} />
+      <View>
+        <BookCover uri={book.coverUrl} width={width} height={height} />
+        {selected ? (
+          <View style={[styles.selectedMark, { backgroundColor: colors.accent }]}>
+            <FontAwesome name="check" size={9} color="#111" />
+          </View>
+        ) : null}
+        {showLibraryMark && book.inLibrary ? (
+          <View
+            style={[
+              styles.libraryMark,
+              { backgroundColor: colors.surface, borderColor: colors.accent },
+            ]}
+          >
+            <FontAwesome name="university" size={9} color={colors.accent} />
+          </View>
+        ) : null}
+      </View>
       {showProgress && pages > 0 ? <ProgressBar value={progress} compact /> : null}
-      <AppText numberOfLines={2} style={{ ...styles.title, color: colors.text }}>
+      <AppText
+        numberOfLines={2}
+        style={{ ...styles.title, ...(compact ? styles.titleCompact : null), color: colors.text }}
+      >
         {book.title}
       </AppText>
       {!hideAuthor && book.authorName ? (
@@ -90,6 +120,10 @@ const styles = StyleSheet.create({
     fontSize: 11,
     lineHeight: 13,
   },
+  titleCompact: {
+    fontSize: 10,
+    lineHeight: 12,
+  },
   author: {
     fontSize: 10,
     lineHeight: 12,
@@ -102,5 +136,26 @@ const styles = StyleSheet.create({
   ratingText: {
     fontSize: 10,
     lineHeight: 12,
+  },
+  selectedMark: {
+    position: 'absolute',
+    left: 3,
+    top: 3,
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  libraryMark: {
+    position: 'absolute',
+    right: 3,
+    bottom: 3,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

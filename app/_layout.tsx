@@ -1,8 +1,8 @@
 import 'react-native-gesture-handler';
-import { Stack, usePathname } from 'expo-router';
+import { Stack, usePathname, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Keyboard, useColorScheme } from 'react-native';
 import 'react-native-reanimated';
 
@@ -13,14 +13,20 @@ import { getThemeColors } from '@/src/theme';
 
 export { ErrorBoundary } from 'expo-router';
 
+export const unstable_settings = {
+  initialRouteName: '(tabs)',
+};
+
 SplashScreen.preventAutoHideAsync();
 
 function RootNavigator() {
-  const { isLoading } = useAuth();
+  const { isLoading, isAuthenticated } = useAuth();
   const [languageReady, setLanguageReady] = useState(false);
   const scheme = useColorScheme() ?? 'light';
   const colors = getThemeColors(scheme === 'dark' ? 'dark' : 'light');
   const pathname = usePathname();
+  const router = useRouter();
+  const opened = useRef(false);
 
   useEffect(() => {
     Keyboard.dismiss();
@@ -43,6 +49,15 @@ function RootNavigator() {
       SplashScreen.hideAsync();
     }
   }, [isLoading, languageReady]);
+
+  useEffect(() => {
+    if (isLoading || !languageReady || opened.current) return;
+    opened.current = true;
+    if (!isAuthenticated) return;
+    const path = pathname ?? '';
+    if (path.includes('reset-password') || path.includes('claim-username')) return;
+    router.replace('/(tabs)');
+  }, [isAuthenticated, isLoading, languageReady, pathname, router]);
 
   if (isLoading || !languageReady) {
     return null;

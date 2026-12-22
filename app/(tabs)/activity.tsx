@@ -35,8 +35,13 @@ function relativeTime(value: string | undefined): string {
   const diffDays = Math.round((start - day) / 86400000);
   if (diffDays <= 0) return i18n.t('activity.today');
   if (diffDays === 1) return i18n.t('activity.yesterday');
-  if (diffDays < 14) return i18n.t('activity.daysAgo', { count: diffDays });
-  return new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' }).format(date);
+  if (diffDays < 7) return i18n.t('activity.daysAgo', { count: diffDays });
+  const locale = i18n.language?.startsWith('en') ? 'en' : 'tr';
+  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }).format(date);
+}
+
+function highlight(item: GroupedActivity): boolean {
+  return item.type === 'COMMENTED' || item.type === 'RATED' || item.type === 'FINISHED';
 }
 
 function sentence(item: GroupedActivity): string {
@@ -152,46 +157,14 @@ export default function ActivityScreen() {
               <SecondaryButton label={t('common.retry')} onPress={() => load(0, true)} />
             ) : undefined
           }
-          renderItem={({ item }) => {
-            const covers = (item.books ?? []).slice(0, 4);
-            const extra = Math.max(0, (item.bookCount ?? 0) - covers.length);
-            return (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setOpen(item)}
-                style={({ pressed }) => [{ opacity: pressed ? 0.8 : 1, gap: spacing.xs }]}
-              >
-                <View style={styles.top}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={item.username}
-                    onPress={() => openUser(item.username)}
-                    style={styles.person}
-                  >
-                    <Avatar uri={item.avatarUrl} name={item.username} />
-                    <AppText numberOfLines={2} style={styles.sentence}>
-                      {sentence(item)}
-                    </AppText>
-                  </Pressable>
-                  <AppText variant="caption" color={colors.textMuted}>
-                    {relativeTime(item.occurredAt)}
-                  </AppText>
-                </View>
-                <View style={styles.covers}>
-                  {covers.map((book) => (
-                    <Pressable key={book.id} onPress={() => openBook(book.id)} hitSlop={4}>
-                      <BookCover uri={book.coverUrl} width={36} height={54} />
-                    </Pressable>
-                  ))}
-                  {extra > 0 ? (
-                    <View style={[styles.more, { borderColor: colors.border }]}>
-                      <AppText variant="caption" color={colors.textSecondary}>+{extra}</AppText>
-                    </View>
-                  ) : null}
-                </View>
-              </Pressable>
-            );
-          }}
+          renderItem={({ item }) => (
+            <ActivityRow
+              item={item}
+              onOpen={() => setOpen(item)}
+              onUser={() => openUser(item.username)}
+              onBook={openBook}
+            />
+          )}
         />
       )}
       <BookSheet
@@ -208,14 +181,131 @@ export default function ActivityScreen() {
 function Avatar({ uri, name }: { uri?: string | null; name?: string }) {
   const colors = useThemeColors();
   const resolved = resolveMediaUrl(uri);
+  const [failed, setFailed] = useState(false);
   const letter = (name || '?').trim().charAt(0).toUpperCase();
   return (
     <View style={[styles.avatar, { borderColor: colors.border, backgroundColor: colors.surface }]}>
-      {resolved ? (
-        <Image source={{ uri: resolved }} style={styles.avatarImage} contentFit="cover" />
+      {resolved && !failed ? (
+        <Image
+          source={{ uri: resolved }}
+          style={styles.avatarImage}
+          contentFit="cover"
+          onError={() => setFailed(true)}
+        />
       ) : (
         <AppText variant="caption">{letter}</AppText>
       )}
+    </View>
+  );
+}
+
+function Stars({ value }: { value: number }) {
+  const colors = useThemeColors();
+  const filled = Math.round(value);
+  return (
+    <View style={styles.stars}>
+      {[1, 2, 3, 4, 5].map((index) => (
+        <AppText key={index} style={styles.star} color={index <= filled ? colors.accent : colors.textMuted}>
+          ★
+        </AppText>
+      ))}
+    </View>
+  );
+}
+
+function ActivityRow({
+  item,
+  onOpen,
+  onUser,
+  onBook,
+}: {
+  item: GroupedActivity;
+  onOpen: () => void;
+  onUser: () => void;
+  onBook: (id?: number) => void;
+}) {
+  const { t } = useTranslation();
+  const colors = useThemeColors();
+  const books = item.books ?? [];
+  const covers = books.slice(0, 4);
+  const extra = Math.max(0, (item.bookCount ?? books.length) - covers.length);
+  const featured = highlight(item);
+  const single = (item.bookCount ?? books.length) <= 1;
+  const cover = books[0];
+  const [revealed, setRevealed] = useState(false);
+  const comment = item.comment?.trim();
+  const hidden = !!comment && !!item.spoiler && !revealed;
+
+  return (
+    <View
+      style={[
+        styles.row,
+        featured ? styles.rowFeatured : styles.rowCompact,
+        {
+          backgroundColor: featured ? colors.surface : 'transparent',
+          borderColor: colors.border,
+        },
+      ]}
+    >
+      <View style={styles.top}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={item.username}
+          onPress={onUser}
+          hitSlop={6}
+        >
+          <Avatar uri={item.avatarUrl} name={item.username} />
+        </Pressable>
+        <View style={styles.copy}>
+          <View style={styles.line}>
+            <Pressable onPress={single && cover?.id != null ? () => onBook(cover.id) : onOpen} style={{ flex: 1 }}>
+              <AppText numberOfLines={featured ? 3 : 2} style={featured ? styles.sentence : styles.sentenceCompact}>
+                {sentence(item)}
+              </AppText>
+            </Pressable>
+            <AppText variant="caption" color={colors.textMuted}>
+              {relativeTime(item.occurredAt)}
+            </AppText>
+          </View>
+          {featured && (item.rating ?? 0) > 0 ? <Stars value={Number(item.rating)} /> : null}
+          {featured && comment ? (
+            hidden ? (
+              <Pressable onPress={() => setRevealed(true)}>
+                <AppText variant="caption" color={colors.primary}>
+                  {t('comment.spoiler')} · {t('comment.reveal')}
+                </AppText>
+              </Pressable>
+            ) : (
+              <AppText color={colors.textSecondary} numberOfLines={3} style={styles.comment}>
+                {comment}
+              </AppText>
+            )
+          ) : null}
+          {!single ? (
+            <View style={styles.covers}>
+              {covers.map((book) => (
+                <Pressable key={book.id} onPress={() => onBook(book.id)} hitSlop={4}>
+                  <BookCover uri={book.coverUrl} width={featured ? 36 : 28} height={featured ? 54 : 42} />
+                </Pressable>
+              ))}
+              {extra > 0 ? (
+                <View style={[styles.more, { borderColor: colors.border }]}>
+                  <AppText variant="caption" color={colors.textSecondary}>+{extra}</AppText>
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+        </View>
+        {single && cover ? (
+          <Pressable onPress={() => onBook(cover.id)} hitSlop={4}>
+            <BookCover
+              uri={cover.coverUrl}
+              width={featured ? 44 : 28}
+              height={featured ? 66 : 42}
+            />
+          </Pressable>
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -308,7 +398,28 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     marginBottom: spacing.sm,
   },
+  row: {
+    gap: spacing.xs,
+  },
+  rowFeatured: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radii.md,
+    padding: spacing.sm,
+  },
+  rowCompact: {
+    paddingVertical: 2,
+  },
   top: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+  },
+  copy: {
+    flex: 1,
+    gap: 3,
+    minWidth: 0,
+  },
+  line: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: spacing.sm,
@@ -325,15 +436,32 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 18,
   },
+  sentenceCompact: {
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 17,
+  },
+  comment: {
+    fontSize: 13,
+    lineHeight: 17,
+  },
+  stars: {
+    flexDirection: 'row',
+    gap: 1,
+  },
+  star: {
+    fontSize: 12,
+    lineHeight: 14,
+  },
   covers: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
-    paddingLeft: 40,
+    marginTop: 2,
   },
   more: {
-    width: 36,
-    height: 54,
+    width: 28,
+    height: 42,
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radii.sm,
     alignItems: 'center',

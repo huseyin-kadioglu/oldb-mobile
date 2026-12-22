@@ -21,6 +21,23 @@ export function rankingMeta(shelf: RankedShelf, t: TFunction): { line?: string; 
   const end = formatDate(shelf.periodEnd);
   const dates = start && end ? `${start} – ${end}` : start || end || '';
 
+  if (shelf.kind === 'RADAR') {
+    return {
+      line: dates ? `OLDB · ${dates}` : 'OLDB',
+      note: t('ranking.radarNote'),
+    };
+  }
+  if (shelf.kind === 'TOP_RATED') {
+    return {
+      line: t('ranking.topRatedNote'),
+    };
+  }
+  if (shelf.kind === 'FAVOURITES') {
+    return {
+      line: t('ranking.favouriteNote'),
+    };
+  }
+
   if (isManualBestseller(shelf)) {
     const parts = [
       shelf.sourceName?.trim() || undefined,

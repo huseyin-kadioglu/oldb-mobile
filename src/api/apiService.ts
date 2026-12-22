@@ -225,9 +225,15 @@ export async function getBestsellerRanking(
 }
 
 export async function getMostReadRanking(
-  period: 'month' | 'year'
+  period: 'week' | 'month' | 'year' | 'all'
 ): Promise<{ available: boolean; shelf: RankedShelf | null }> {
   return apiRequest(`/rankings/most-read?period=${period}`);
+}
+
+export async function getCommunityRanking(
+  kind: string
+): Promise<{ available: boolean; shelf: RankedShelf | null }> {
+  return apiRequest(`/rankings/community/${kind}`);
 }
 
 export async function getBookStoreLinks(

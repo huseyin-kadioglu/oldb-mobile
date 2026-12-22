@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
-import { getBestsellerRanking, getMostReadRanking } from '@/src/api/apiService';
+import { getBestsellerRanking, getCommunityRanking, getMostReadRanking } from '@/src/api/apiService';
 import { extractApiErrorMessage } from '@/src/api/client';
 import { AppText, BookCover, EmptyState, LoadingBlock } from '@/src/components/ui';
 import type { RankedShelf } from '@/src/domain/types';
@@ -31,6 +31,20 @@ export default function RankingSeeAllScreen() {
         result = await getBestsellerRanking('MONTHLY');
       } else if (kind === 'most-read-year') {
         result = await getMostReadRanking('year');
+      } else if (kind === 'most-read-week') {
+        result = await getMostReadRanking('week');
+      } else if (kind === 'most-read-all') {
+        result = await getMostReadRanking('all');
+      } else if (kind === 'most-read-month') {
+        result = await getMostReadRanking('month');
+      } else if (
+        kind === 'currently-reading' ||
+        kind === 'library' ||
+        kind === 'favourites' ||
+        kind === 'radar' ||
+        kind === 'top-rated'
+      ) {
+        result = await getCommunityRanking(kind);
       } else {
         result = await getMostReadRanking('month');
       }

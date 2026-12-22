@@ -30,7 +30,6 @@ const ICONS: Record<string, ComponentProps<typeof FontAwesome>['name']> = {
   READLIST: 'bookmark',
   LIBRARY: 'inbox',
   SHOPPING: 'shopping-cart',
-  DROPPED: 'pause',
   FAVOURITE: 'heart',
   LIKE: 'thumbs-up',
   REVIEW: 'comment',

@@ -69,7 +69,7 @@ export function RankedBookRail({ shelf, titleFallback, seeAllHref }: Props) {
               <BookCover uri={book.coverUrl} width={72} height={108} />
               <AppText style={[styles.rank, { color: colors.accent }]}>{book.rank}</AppText>
             </View>
-            <AppText variant="caption" numberOfLines={2}>
+            <AppText numberOfLines={2} style={[styles.title, { color: colors.text }]}>
               {book.title}
             </AppText>
           </Pressable>
@@ -106,7 +106,11 @@ const styles = StyleSheet.create({
   },
   railItem: {
     width: 72,
-    gap: 6,
+    gap: 1,
+  },
+  title: {
+    fontSize: 11,
+    lineHeight: 13,
   },
   coverWrap: {
     position: 'relative',

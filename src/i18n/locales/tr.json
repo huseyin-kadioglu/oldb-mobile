@@ -89,7 +89,14 @@
     "bestsellersWeekly": "Haftalık çok satanlar",
     "bestsellersMonthly": "Aylık çok satanlar",
     "mostRead": "En çok okunanlar",
+    "mostReadWeek": "Bu hafta en çok okunanlar",
     "mostReadMonth": "Bu ay en çok okunanlar",
+    "mostReadAllTime": "Tüm zamanların en çok okunanları",
+    "oldbReading": "OLDB şu an ne okuyor?",
+    "libraryEssentials": "Kütüphanelerin vazgeçilmezleri",
+    "mostFavourited": "En çok favorilere eklenenler",
+    "readersRadar": "Okurların radarında",
+    "topRated": "En yüksek puanlı kitaplar",
     "mostReadYear": "Bu yıl en çok okunanlar",
     "sourceRange": "{{source}} · {{start}} – {{end}}",
     "manualSelection": "Manuel seçki",
@@ -101,7 +108,10 @@
   "ranking": {
     "title": "Sıralama",
     "empty": "Yayında bir liste yok.",
-    "loadError": "Sıralama yüklenemedi."
+    "loadError": "Sıralama yüklenemedi.",
+    "radarNote": "Son 7 günde okunacaklara veya alınacaklara eklenen kitaplar. Aynı kişi iki listeye de eklediyse bir kez sayılır. Ekleme tarihi olmayan eski kayıtlar dahil edilmez.",
+    "topRatedNote": "En az 3 puanı olan kitaplar, katalog ortalamasına çekilmiş ağırlıklı puanla sıralanır.",
+    "favouriteNote": "Profilde seçilen dört vitrin kitabı değil, favori rafına ekleyen benzersiz okur sayısı."
   },
   "store": {
     "whereToBuy": "Nereden alabilirim?",
@@ -158,6 +168,8 @@
     "shelfCount": "{{label}} · {{count}}",
     "chipCount": "{{label}} {{count}}",
     "bookCount": "{{count}} kitap",
+    "showAll": "Tümünü göster ({{count}})",
+    "showLess": "Daha az göster",
     "searchPlaceholder": "Kitaplarında ara",
     "selectShelf": "Raf seç",
     "sort": "Sırala",
@@ -203,7 +215,6 @@
       "completed": "Okundu",
       "library": "Kütüphanem",
       "shopping": "Alınacaklar",
-      "dropped": "Bırakılanlar",
       "favorites": "Favoriler"
     }
   },
@@ -221,7 +232,6 @@
     "markWantHint": "Sonra okumak için listeye ekle.",
     "markRead": "Okudum",
     "markReadHint": "Bitirdiysen buraya işaretle.",
-    "markDropped": "Bıraktım",
     "readingAction": "Okuyorum",
     "libraryAction": "Kütüphanemde",
     "shoppingAction": "Alacağım",
@@ -269,7 +279,10 @@
     "empty": "Bu kitap hakkında ilk yorumu sen yaz.",
     "count": "Yorumlar ({{count}})",
     "hideKeyboard": "Klavyeyi kapat",
-    "authorTitle": "Yazar yorumları"
+    "authorTitle": "Yazar yorumları",
+    "readMore": "Devamını oku",
+    "readLess": "Daha az göster",
+    "block": "Engelle"
   },
   "author": {
     "books": "Eserler",
@@ -325,6 +338,7 @@
     "streakDays": "{{count}} gün",
     "guestHint": "Profilini ve raflarını görmek için giriş yap.",
     "edit": "Profili düzenle",
+    "share": "Paylaş",
     "username": "Kullanıcı adı",
     "email": "E-posta",
     "changePhoto": "Fotoğrafı değiştir",
@@ -394,7 +408,7 @@
     "empty": "Takip ettiklerinden henüz bir hareket yok.",
     "emptyTitle": "Okuma dünyanı genişlet",
     "emptyBody": "Takip ettiğin okurların okuduğu kitapları, değerlendirmelerini ve incelemelerini burada görebilirsin.",
-    "emptyFollowing": "Takip ettiğin kişilerin okuma hareketleri burada görünecek.",
+    "emptyFollowing": "Takip ettiğin kişilerin son bir haftadaki hareketleri burada görünecek.",
     "one": {
       "LIKE": "{{name}}, {{title}} kitabını beğendi.",
       "LIBRARY": "{{name}}, {{title}} kitabını kütüphanesine ekledi.",
@@ -417,7 +431,6 @@
       "READLIST": "{{actor}}{{title}} kitabını okuma listesine ekledi",
       "LIBRARY": "{{actor}}{{title}} kitabını kütüphanesine ekledi",
       "SHOPPING": "{{actor}}{{title}} kitabını alınacaklar listesine ekledi",
-      "DROPPED": "{{actor}}{{title}} kitabını bırakıldı olarak işaretledi",
       "FAVOURITE": "{{actor}}{{title}} kitabını favorilerine ekledi",
       "LIKE": "{{actor}}{{title}} kitabını beğendi",
       "REVIEW": "{{actor}}{{title}} hakkında inceleme yazdı",
@@ -428,7 +441,6 @@
     "READLIST": "Okuma listesi",
     "LIBRARY": "Kütüphane",
     "SHOPPING": "Alınacaklar",
-    "DROPPED": "Bırakıldı",
     "FAVOURITE": "Favori",
     "LIKE": "Beğeni"
   },

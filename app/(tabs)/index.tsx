@@ -18,6 +18,7 @@ import {
   setDailyReadCheckin,
 } from '@/src/api/apiService';
 import { extractApiErrorMessage } from '@/src/api/client';
+import { BookCard } from '@/src/components/BookCard';
 import { CurrentlyReadingCard } from '@/src/components/CurrentlyReadingCard';
 import { ProgressModal } from '@/src/components/ProgressModal';
 import { RankedBookRail } from '@/src/components/RankedBookRail';
@@ -138,7 +139,6 @@ export default function HomeScreen() {
   const weekDays = mondayWeek();
   const letters = weekdayLetters(i18n.language);
   const checkedDates = new Set(history?.dates ?? []);
-  const weekCount = weekDays.filter((iso) => checkedDates.has(iso) || (checkedIn && iso === toIso(new Date()))).length;
 
   const toggleCheckIn = async () => {
     if (checkinBusy) return;
@@ -240,29 +240,6 @@ export default function HomeScreen() {
           </View>
         </View>
         {goal > 0 ? <ProgressBar value={goalPercent} compact /> : null}
-      </View>
-
-      <View
-        style={[
-          styles.panel,
-          styles.weekPanel,
-          { backgroundColor: colors.surface, borderColor: colors.border },
-        ]}
-      >
-        <IconWell name="calendar-o" />
-        <View style={styles.weekCopy}>
-          <AppText variant="caption" color={colors.textSecondary} numberOfLines={1}>
-            {t('home.weekActivity')}
-          </AppText>
-          <AppText variant="bookTitle">
-            {t('home.streakDays', { count: formatCount(weekCount) })}
-          </AppText>
-          <Pressable onPress={toggleCheckIn} hitSlop={8} disabled={checkinBusy}>
-            <AppText variant="caption" color={colors.primary}>
-              {checkedIn ? t('home.checkedIn') : t('home.checkIn')}
-            </AppText>
-          </Pressable>
-        </View>
         <View style={styles.weekRow}>
           {weekDays.map((iso, index) => {
             const active = checkedDates.has(iso) || (checkedIn && iso === toIso(new Date()));
@@ -273,15 +250,42 @@ export default function HomeScreen() {
                 </AppText>
                 <View
                   style={[
-                    styles.dot,
+                    styles.dayMark,
                     {
-                      backgroundColor: active ? colors.accent : colors.border,
+                      backgroundColor: active ? colors.accent : colors.surfaceElevated,
+                      borderColor: active ? colors.accent : colors.border,
                     },
                   ]}
-                />
+                >
+                  {active ? (
+                    <FontAwesome name="check" size={9} color={colors.primaryContrast} />
+                  ) : null}
+                </View>
               </View>
             );
           })}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={checkedIn ? t('home.checkedIn') : t('home.checkIn')}
+            onPress={toggleCheckIn}
+            disabled={checkinBusy}
+            style={({ pressed }) => [
+              styles.checkIn,
+              {
+                backgroundColor: checkedIn ? colors.surfaceElevated : colors.accent,
+                borderColor: checkedIn ? colors.border : colors.accent,
+                opacity: checkinBusy ? 0.6 : pressed ? 0.82 : 1,
+              },
+            ]}
+          >
+            <AppText
+              variant="caption"
+              color={checkedIn ? colors.textSecondary : colors.primaryContrast}
+              numberOfLines={1}
+            >
+              {checkedIn ? t('home.checkedIn') : t('home.checkIn')}
+            </AppText>
+          </Pressable>
         </View>
       </View>
 
@@ -328,6 +332,11 @@ export default function HomeScreen() {
         </>
       )}
 
+      <RankedBookRail
+        shelf={feed?.mostReadThisWeek}
+        titleFallback={t('home.mostReadWeek')}
+        seeAllHref="/ranking/most-read-week"
+      />
       <BookRail title={t('home.editorPicks')} books={feed?.stoaPicks} />
       <BookRail
         title={t('home.fromAuthor')}
@@ -343,16 +352,6 @@ export default function HomeScreen() {
             : undefined
         }
       />
-      <BookRail
-        title={
-          feed?.favoriteGenreLabel
-            ? t('home.fromGenre', { genre: feed.favoriteGenreLabel })
-            : t('profile.genres')
-        }
-        books={feed?.fromFavoriteGenres}
-      />
-      <BookRail title={t('home.becauseYouRead')} books={feed?.becauseYouRead} />
-      <BookRail title={t('home.discussed')} books={feed?.discussed} />
       {(feed?.editorialShelves ?? []).map((shelf) => (
         <BookRail
           key={shelf.id}
@@ -370,6 +369,31 @@ export default function HomeScreen() {
         shelf={feed?.bestsellersWeekly}
         titleFallback={t('home.bestsellersWeekly')}
         seeAllHref="/ranking/bestsellers-weekly"
+      />
+      <RankedBookRail
+        shelf={feed?.libraryEssentials}
+        titleFallback={t('home.libraryEssentials')}
+        seeAllHref="/ranking/library"
+      />
+      <RankedBookRail
+        shelf={feed?.mostFavourited}
+        titleFallback={t('home.mostFavourited')}
+        seeAllHref="/ranking/favourites"
+      />
+      <RankedBookRail
+        shelf={feed?.readersRadar}
+        titleFallback={t('home.readersRadar')}
+        seeAllHref="/ranking/radar"
+      />
+      <RankedBookRail
+        shelf={feed?.mostReadAllTime}
+        titleFallback={t('home.mostReadAllTime')}
+        seeAllHref="/ranking/most-read-all"
+      />
+      <RankedBookRail
+        shelf={feed?.topRated}
+        titleFallback={t('home.topRated')}
+        seeAllHref="/ranking/top-rated"
       />
       <RankedBookRail
         shelf={feed?.bestsellersMonthly}
@@ -488,16 +512,21 @@ function BookRail({
         contentContainerStyle={styles.railRow}
       >
         {items.map((book) => (
-          <Pressable
+          <BookCard
             key={book.id}
-            style={styles.railItem}
-            onPress={() => router.push(`/book/${book.id}`)}
-          >
-            <BookCover uri={book.coverUrl} width={72} height={108} />
-            <AppText variant="caption" numberOfLines={2}>
-              {book.title}
-            </AppText>
-          </Pressable>
+            book={{
+              id: book.id,
+              title: book.title,
+              coverUrl: book.coverUrl,
+              authorName: book.authorName ?? undefined,
+              readCount: book.readCount,
+              libraryCount: book.libraryCount,
+              likeCount: book.likeCount,
+            }}
+            width={72}
+            hideAuthor
+            hideRating
+          />
         ))}
       </ScrollView>
     </View>
@@ -560,27 +589,34 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  weekPanel: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  weekCopy: {
-    flex: 1,
-    gap: 2,
-  },
   weekRow: {
     flexDirection: 'row',
+    alignItems: 'flex-end',
+    flexWrap: 'wrap',
     gap: spacing.xs,
+    marginTop: spacing.xs,
   },
   weekDay: {
     alignItems: 'center',
     gap: spacing.xs,
-    width: 16,
+    width: 22,
   },
-  dot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+  dayMark: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkIn: {
+    marginLeft: 'auto',
+    minHeight: 36,
+    borderRadius: radii.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: spacing.s12,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   rail: {
     gap: spacing.sm,

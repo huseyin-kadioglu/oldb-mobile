@@ -9,7 +9,7 @@ import { readingProgressPercent } from '@/src/domain/statuses';
 import { useThemeColors } from '@/src/hooks/useThemeColors';
 import { spacing } from '@/src/theme';
 
-type Exclusive = 'want' | 'reading' | 'read' | 'dropped' | null;
+type Exclusive = 'want' | 'reading' | 'read' | null;
 
 type Props = {
   exclusive: Exclusive;
@@ -20,7 +20,7 @@ type Props = {
   error?: string | null;
   currentPage?: number | null;
   pageCount?: number | null;
-  onSelectExclusive: (kind: 'want' | 'reading' | 'read' | 'dropped') => void | Promise<void>;
+  onSelectExclusive: (kind: 'want' | 'reading' | 'read') => void | Promise<void>;
   onClearExclusive: () => void | Promise<void>;
   onToggleLibrary: () => void | Promise<void>;
   onToggleShopping: () => void | Promise<void>;
@@ -91,14 +91,12 @@ export function ReadingStatusPanel({
         ? t('book.markWant')
         : exclusive === 'read'
           ? t('book.markRead')
-          : exclusive === 'dropped'
-            ? t('book.markDropped')
-            : t('book.readingAction');
+          : t('book.readingAction');
 
   return (
     <View style={styles.wrap}>
       {error ? <AppText color={colors.danger}>{error}</AppText> : null}
-      <View style={[styles.row, { borderColor: colors.border }]}>
+      <View style={styles.row}>
         <Action
           icon="book"
           label={statusLabel}
@@ -188,9 +186,7 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    paddingVertical: spacing.sm,
+    paddingVertical: spacing.xs,
   },
   action: {
     flex: 1,

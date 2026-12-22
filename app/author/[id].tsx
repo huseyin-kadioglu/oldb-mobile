@@ -326,7 +326,12 @@ export default function AuthorScreen() {
         </View>
       }
       renderItem={({ item }) => (
-        <BookCard book={{ ...item, authorName: undefined }} width={coverWidth} hideAuthor />
+        <BookCard
+          book={{ ...item, authorName: undefined }}
+          width={coverWidth}
+          hideAuthor
+          showLibraryMark={isAuthenticated}
+        />
       )}
       ListFooterComponentStyle={styles.comments}
       ListFooterComponent={

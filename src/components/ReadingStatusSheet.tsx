@@ -18,7 +18,6 @@ import { radii, spacing } from '@/src/theme';
 export type ReadingExclusiveStatus =
   | typeof BookActivityStatus.READLIST
   | typeof BookActivityStatus.READ
-  | typeof BookActivityStatus.DROPPED
   | null;
 
 type Props = {
@@ -26,14 +25,12 @@ type Props = {
   onClose: () => void;
   busy?: boolean;
   error?: string | null;
-  /** Exclusive reading: want / currently / read / dropped */
-  exclusive: 'want' | 'reading' | 'read' | 'dropped' | null;
+  /** Exclusive reading: want / currently / read */
+  exclusive: 'want' | 'reading' | 'read' | null;
   inLibrary: boolean;
   inShopping: boolean;
   statusOnly?: boolean;
-  onSelectExclusive: (
-    kind: 'want' | 'reading' | 'read' | 'dropped'
-  ) => void | Promise<void>;
+  onSelectExclusive: (kind: 'want' | 'reading' | 'read') => void | Promise<void>;
   onClearExclusive: () => void | Promise<void>;
   onToggleLibrary: () => void | Promise<void>;
   onToggleShopping: () => void | Promise<void>;
@@ -158,12 +155,6 @@ export function ReadingStatusSheet({
           selected={exclusive === 'read'}
           disabled={locked}
           onPress={() => run(() => onSelectExclusive('read'))}
-        />
-        <Row
-          label={t('library.shelves.dropped')}
-          selected={exclusive === 'dropped'}
-          disabled={locked}
-          onPress={() => run(() => onSelectExclusive('dropped'))}
         />
         {exclusive ? (
           <Row

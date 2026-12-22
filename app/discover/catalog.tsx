@@ -426,7 +426,9 @@ export default function DiscoverCatalogScreen() {
             if (!loading && !last) load(page + 1, true);
           }}
           ListEmptyComponent={<EmptyState message={error ?? t('discover.empty')} />}
-          renderItem={({ item }) => <BookCard book={item} width={coverWidth} />}
+          renderItem={({ item }) => (
+            <BookCard book={item} width={coverWidth} />
+          )}
         />
       )}
       </View>

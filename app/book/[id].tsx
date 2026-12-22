@@ -26,6 +26,7 @@ import {
 import { extractApiErrorMessage } from '@/src/api/client';
 import { resolveMediaUrl } from '@/src/api/config';
 import { BookCard } from '@/src/components/BookCard';
+import { BookStatsRow } from '@/src/components/BookStatsRow';
 import { BookTabBar } from '@/src/components/BookTabBar';
 import { BookComments, revealScroller } from '@/src/components/BookComments';
 import { ProgressModal } from '@/src/components/ProgressModal';
@@ -219,13 +220,7 @@ export default function BookDetailScreen() {
     setStatusBusy(true);
     setStatusError(null);
     try {
-      if (book.dropped) {
-        await toggleShelfStatus({
-          bookId: book.id,
-          authorId: book.authorId,
-          actionType: BookActivityStatus.DROPPED,
-        });
-      } else if (book.read || book.isRead) {
+      if (book.read || book.isRead) {
         await toggleShelfStatus({
           bookId: book.id,
           authorId: book.authorId,
@@ -249,7 +244,7 @@ export default function BookDetailScreen() {
     }
   };
 
-  const selectExclusive = async (kind: 'want' | 'reading' | 'read' | 'dropped') => {
+  const selectExclusive = async (kind: 'want' | 'reading' | 'read') => {
     if (!book || !isAuthenticated) return;
     setStatusBusy(true);
     setStatusError(null);
@@ -265,10 +260,8 @@ export default function BookDetailScreen() {
           status: BookActivityStatus.READLIST,
           currentlyReading: true,
         });
-      } else if (kind === 'read') {
-        await act({ status: BookActivityStatus.READ });
       } else {
-        await act({ status: BookActivityStatus.DROPPED });
+        await act({ status: BookActivityStatus.READ });
       }
       setToast({ message: t('book.statusSaved'), tone: 'success' });
     } catch (e) {
@@ -316,9 +309,8 @@ export default function BookDetailScreen() {
       readingStartedAt: book.readingStartedAt,
     });
   const want = !!book.inReadList && !reading;
-  const exclusiveKind = book.dropped
-    ? 'dropped'
-    : book.read || book.isRead
+  const exclusiveKind =
+    book.read || book.isRead
       ? 'read'
       : reading
         ? 'reading'
@@ -357,7 +349,16 @@ export default function BookDetailScreen() {
       }}
     >
       <View style={styles.hero}>
-        <BookCover uri={book.coverUrl} width={104} height={156} />
+        <View style={styles.coverCol}>
+          <BookCover uri={book.coverUrl} width={104} height={156} />
+          <BookStatsRow
+            readCount={book.readCount}
+            libraryCount={book.libraryCount}
+            likeCount={book.likeCount ?? book.howManyPplLiked}
+            width={104}
+            tiny
+          />
+        </View>
         <View style={styles.heroMeta}>
           <AppText variant="bookTitle">{book.title}</AppText>
           {book.authorName ? (
@@ -372,9 +373,8 @@ export default function BookDetailScreen() {
               style={styles.authorHit}
               hitSlop={6}
             >
-              <AppText color={colors.accent} style={styles.linkText}>
-                {book.authorName}
-              </AppText>
+              <AppText color={colors.accent}>{book.authorName}</AppText>
+              <FontAwesome name="chevron-right" size={11} color={colors.accent} />
             </Pressable>
           ) : null}
           {year || book.pageCount ? (
@@ -386,7 +386,7 @@ export default function BookDetailScreen() {
                   }
                   hitSlop={8}
                 >
-                  <AppText variant="caption" color={colors.accent} style={styles.linkText}>
+                  <AppText variant="caption" color={colors.accent}>
                     {t('book.published', { year })}
                   </AppText>
                 </Pressable>
@@ -423,7 +423,7 @@ export default function BookDetailScreen() {
                     })
                   }
                 >
-                  <AppText variant="caption" color={colors.accent} style={styles.linkText}>
+                  <AppText variant="caption" color={colors.accent}>
                     {genre}
                   </AppText>
                 </Pressable>
@@ -436,6 +436,7 @@ export default function BookDetailScreen() {
       {error ? <AppText color={colors.danger}>{error}</AppText> : null}
 
       {isAuthenticated ? (
+        <View style={styles.statusBlock}>
         <ReadingStatusPanel
           exclusive={exclusiveKind}
           inLibrary={!!book.inLibrary}
@@ -464,10 +465,7 @@ export default function BookDetailScreen() {
             })
           }
         />
-      ) : null}
-
-      {isAuthenticated ? (
-        <View style={[styles.ratingRow, { borderColor: colors.border }]}>
+        <View style={styles.ratingRow}>
           <AppText color={colors.textSecondary} numberOfLines={1} style={styles.ratingLabel}>
             {t('book.yourRating')}
           </AppText>
@@ -490,6 +488,7 @@ export default function BookDetailScreen() {
               </Pressable>
             ))}
           </View>
+        </View>
         </View>
       ) : null}
 
@@ -697,6 +696,10 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: spacing.s12,
   },
+  coverCol: {
+    width: 104,
+    alignItems: 'center',
+  },
   heroMeta: {
     flex: 1,
     gap: spacing.xs,
@@ -709,10 +712,13 @@ const styles = StyleSheet.create({
   },
   authorHit: {
     minHeight: 32,
-    justifyContent: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    alignSelf: 'flex-start',
   },
-  linkText: {
-    textDecorationLine: 'underline',
+  statusBlock: {
+    gap: spacing.xs,
   },
   genreRow: {
     flexDirection: 'row',
@@ -747,9 +753,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.xs,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    paddingVertical: spacing.xs,
   },
   about: {
     gap: spacing.sm,
