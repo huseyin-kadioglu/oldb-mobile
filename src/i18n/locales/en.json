@@ -343,6 +343,7 @@
     "email": "Email",
     "changePhoto": "Change photo",
     "photoPermission": "Photo access is required to choose a picture.",
+    "photoFailed": "The photo could not be selected. Try another image.",
     "invalidGoal": "Enter a valid yearly goal.",
     "bio": "About",
     "location": "Location",

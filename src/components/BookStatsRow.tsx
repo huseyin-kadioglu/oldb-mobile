@@ -37,7 +37,7 @@ export function BookStatsRow({ readCount, libraryCount, likeCount, width, tiny }
 
   // Dar kapakta üç metrik sığmazsa en düşük öncelikli beğeni gizlenir.
   const visible = !tiny && width < 96 && items.length === 3 ? items.slice(0, 2) : items;
-  const iconSize = tiny ? 9 : 11;
+  const iconSize = tiny ? 12 : 11;
 
   return (
     <View style={[styles.row, tiny ? styles.rowTiny : null, { maxWidth: width }]}>
@@ -75,7 +75,7 @@ const styles = StyleSheet.create({
     lineHeight: 12,
   },
   countTiny: {
-    fontSize: 9,
-    lineHeight: 11,
+    fontSize: 12,
+    lineHeight: 15,
   },
 });

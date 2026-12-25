@@ -1,0 +1,5 @@
+{
+  "ios": {
+    "NSPhotoLibraryUsageDescription": "Profil fotoğrafı seçmek için fotoğraflara erişim gerekir."
+  }
+}

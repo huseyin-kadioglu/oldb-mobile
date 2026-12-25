@@ -1,0 +1,5 @@
+{
+  "ios": {
+    "NSPhotoLibraryUsageDescription": "OLDB needs photo access so you can choose a profile picture."
+  }
+}

@@ -136,6 +136,7 @@ export function Field({
   multiline,
   returnKeyType,
   onSubmitEditing,
+  inputAccessoryViewID,
   hint,
   showPasswordLabel,
   hidePasswordLabel,
@@ -150,6 +151,7 @@ export function Field({
   multiline?: boolean;
   returnKeyType?: 'done' | 'next' | 'go';
   onSubmitEditing?: () => void;
+  inputAccessoryViewID?: string;
   hint?: string;
   showPasswordLabel?: string;
   hidePasswordLabel?: string;
@@ -174,6 +176,7 @@ export function Field({
           multiline={multiline}
           returnKeyType={returnKeyType}
           onSubmitEditing={onSubmitEditing}
+          inputAccessoryViewID={inputAccessoryViewID}
           blurOnSubmit={!multiline}
           textAlignVertical={multiline ? 'top' : 'center'}
           style={[

@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
 import {
+  InputAccessoryView,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -20,6 +22,8 @@ import { useDataRefresh } from '@/src/context/DataRefreshContext';
 import { useThemeColors } from '@/src/hooks/useThemeColors';
 import { pickAvatarImage } from '@/src/media/pickAvatar';
 import { spacing } from '@/src/theme';
+
+const BIO_ACCESSORY_ID = 'edit-profile-bio-done';
 
 export default function EditProfileScreen() {
   const { t } = useTranslation();
@@ -75,7 +79,7 @@ export default function EditProfileScreen() {
       if (e instanceof Error && e.message === 'PHOTO_PERMISSION') {
         setError(t('profile.photoPermission'));
       } else {
-        setError(extractApiErrorMessage(e, t('auth.networkError')));
+        setError(extractApiErrorMessage(e, t('profile.photoFailed')));
       }
     } finally {
       setPhotoBusy(false);
@@ -117,6 +121,7 @@ export default function EditProfileScreen() {
       <ScrollView
         contentContainerStyle={styles.wrap}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
       >
         <Pressable
           onPress={pickAvatar}
@@ -153,6 +158,7 @@ export default function EditProfileScreen() {
           onChangeText={setBio}
           autoCapitalize="sentences"
           multiline
+          inputAccessoryViewID={Platform.OS === 'ios' ? BIO_ACCESSORY_ID : undefined}
         />
         <Field
           label={t('profile.location')}
@@ -173,6 +179,21 @@ export default function EditProfileScreen() {
           loading={loading || photoBusy}
         />
       </ScrollView>
+      {Platform.OS === 'ios' ? (
+        <InputAccessoryView nativeID={BIO_ACCESSORY_ID}>
+          <View style={[styles.accessory, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('common.done')}
+              onPress={() => Keyboard.dismiss()}
+              hitSlop={8}
+              style={styles.accessoryButton}
+            >
+              <AppText color={colors.primary}>{t('common.done')}</AppText>
+            </Pressable>
+          </View>
+        </InputAccessoryView>
+      ) : null}
     </KeyboardAvoidingView>
   );
 }
@@ -203,5 +224,16 @@ const styles = StyleSheet.create({
   avatarImage: {
     width: 112,
     height: 112,
+  },
+  accessory: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    alignItems: 'flex-end',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+  },
+  accessoryButton: {
+    minHeight: 36,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.sm,
   },
 });

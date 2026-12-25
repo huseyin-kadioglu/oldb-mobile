@@ -15,7 +15,7 @@ import type { ComponentProps } from 'react';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
-import { getDiscoverBooks, getSearchSuggestions } from '@/src/api/apiService';
+import { getBooksByPublishYear, getDiscoverBooks, getSearchSuggestions } from '@/src/api/apiService';
 import { extractApiErrorMessage } from '@/src/api/client';
 import { resolveMediaUrl } from '@/src/api/config';
 import { BookCard } from '@/src/components/BookCard';
@@ -74,6 +74,8 @@ export default function DiscoverCatalogScreen() {
   const [allBooks, setAllBooks] = useState<BookDto[]>([]);
   const [allTotal, setAllTotal] = useState(0);
   const [allLoading, setAllLoading] = useState(false);
+  const [yearWinner, setYearWinner] = useState<BookDto | null>(null);
+  const [yearLaureate, setYearLaureate] = useState<string | null>(null);
 
   const [books, setBooks] = useState<BookDto[]>([]);
   const [page, setPage] = useState(0);
@@ -86,7 +88,7 @@ export default function DiscoverCatalogScreen() {
     const next = Array.isArray(raw) ? raw[0] : raw;
     if (typeof next === 'string' && next.trim()) {
       setGenre(next.trim());
-      setFiltersOpen(true);
+      setFiltersOpen(false);
     }
   }, [params.genre]);
 
@@ -134,6 +136,34 @@ export default function DiscoverCatalogScreen() {
   useEffect(() => {
     load(0, false);
   }, [load]);
+
+  const searchedYear = (() => {
+    const raw = (catalogQuery || debounced).trim();
+    return /^\d{4}$/.test(raw) ? raw : '';
+  })();
+
+  useEffect(() => {
+    if (!searchedYear) {
+      setYearWinner(null);
+      setYearLaureate(null);
+      return;
+    }
+    let active = true;
+    getBooksByPublishYear(searchedYear)
+      .then((page) => {
+        if (!active) return;
+        setYearWinner(page.nobelPrizeWinner ?? null);
+        setYearLaureate(page.author?.name ?? page.nobelPrizeWinner?.authorName ?? null);
+      })
+      .catch(() => {
+        if (!active) return;
+        setYearWinner(null);
+        setYearLaureate(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [searchedYear]);
 
   useEffect(() => {
     if (debounced.length < 2) {
@@ -402,6 +432,19 @@ export default function DiscoverCatalogScreen() {
         </Pressable>
       </Modal>
 
+      {genre.trim() ? (
+        <Pressable
+          onPress={() => setGenre('')}
+          style={styles.activeAuthor}
+          accessibilityRole="button"
+          accessibilityLabel={t('discover.clearFilters')}
+        >
+          <AppText variant="caption" color={colors.accent}>
+            {t('home.fromGenre', { genre: genre.trim() })}
+          </AppText>
+        </Pressable>
+      ) : null}
+
       {authorId ? (
         <Pressable onPress={() => { setAuthorId(null); setAuthorName(''); }} style={styles.activeAuthor}>
           <AppText variant="caption" color={colors.accent}>
@@ -425,6 +468,27 @@ export default function DiscoverCatalogScreen() {
           onEndReached={() => {
             if (!loading && !last) load(page + 1, true);
           }}
+          ListHeaderComponent={
+            yearWinner ? (
+              <Pressable
+                onPress={() => router.push(`/book/${yearWinner.id}`)}
+                style={[styles.nobel, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}
+              >
+                <AppText variant="caption" color={colors.accent}>
+                  {t('year.nobel', { year: searchedYear })}
+                </AppText>
+                <View style={styles.nobelBody}>
+                  <BookCover uri={yearWinner.coverUrl} width={64} height={96} />
+                  <View style={styles.nobelText}>
+                    <AppText variant="bookTitle">{yearWinner.title}</AppText>
+                    {yearLaureate ? (
+                      <AppText color={colors.primary}>{yearLaureate}</AppText>
+                    ) : null}
+                  </View>
+                </View>
+              </Pressable>
+            ) : null
+          }
           ListEmptyComponent={<EmptyState message={error ?? t('discover.empty')} />}
           renderItem={({ item }) => (
             <BookCard book={item} width={coverWidth} />
@@ -640,6 +704,22 @@ const styles = StyleSheet.create({
   },
   activeAuthor: {
     paddingHorizontal: spacing.md,
+  },
+  nobel: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radii.md,
+    padding: spacing.md,
+    gap: spacing.sm,
+    marginBottom: spacing.sm,
+  },
+  nobelBody: {
+    flexDirection: 'row',
+    gap: spacing.md,
+    alignItems: 'center',
+  },
+  nobelText: {
+    flex: 1,
+    gap: spacing.xs,
   },
   overlay: {
     position: 'absolute',

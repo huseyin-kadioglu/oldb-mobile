@@ -194,7 +194,7 @@ export function ProfileView({ username }: { username?: string }) {
       if (e instanceof Error && e.message === 'PHOTO_PERMISSION') {
         setError(t('profile.photoPermission'));
       } else {
-        setError(extractApiErrorMessage(e, t('auth.networkError')));
+        setError(extractApiErrorMessage(e, t('profile.photoFailed')));
       }
     } finally {
       setBusy(false);

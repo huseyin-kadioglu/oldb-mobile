@@ -1,0 +1,31 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "local"
+  },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal"
+    },
+    "preview": {
+      "distribution": "internal",
+      "ios": {
+        "simulator": false
+      }
+    },
+    "production": {
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://oldb.app",
+        "EXPO_PUBLIC_PRIVACY_URL": "https://oldb.app/privacy",
+        "EXPO_PUBLIC_TERMS_URL": "https://oldb.app/terms",
+        "EXPO_PUBLIC_SUPPORT_URL": "https://oldb.app/support",
+        "EXPO_PUBLIC_COMMUNITY_GUIDELINES_URL": "https://oldb.app/community"
+      }
+    }
+  },
+  "submit": {
+    "production": {}
+  }
+}

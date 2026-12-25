@@ -16,7 +16,6 @@ import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
-  bulkShoppingAction,
   createUserActivity,
   getProfileBookList,
   getProfileSummary,
@@ -122,12 +121,7 @@ export default function LibraryScreen() {
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<SortId>('titleAsc');
   const [progressBook, setProgressBook] = useState<ContinueReadingBook | null>(null);
-  const [selectMode, setSelectMode] = useState(false);
-  const [selectedIds, setSelectedIds] = useState<number[]>([]);
-  const [bulkBusy, setBulkBusy] = useState(false);
   const [toast, setToast] = useState<{ message: string; tone: ToastTone } | null>(null);
-
-  const shoppingOpen = openShelves.includes('shopping');
 
   useEffect(() => {
     let mounted = true;
@@ -166,13 +160,6 @@ export default function LibraryScreen() {
     scrollRef.current?.scrollTo({ y: Math.max(0, y - spacing.sm), animated: true });
     setScrollTarget(null);
   }, [layoutTick, loading, scrollTarget]);
-
-  useEffect(() => {
-    if (!shoppingOpen) {
-      setSelectMode(false);
-      setSelectedIds([]);
-    }
-  }, [shoppingOpen]);
 
   const toggleShelf = useCallback((id: LibraryShelfId) => {
     setOpenShelves((current) =>
@@ -295,23 +282,8 @@ export default function LibraryScreen() {
     readingStartedAt: book.readingStartedAt,
   });
 
-  const toggleSelected = (bookId: number) => {
-    setSelectedIds((current) =>
-      current.includes(bookId)
-        ? current.filter((id) => id !== bookId)
-        : [...current, bookId]
-    );
-  };
-
-  const exitSelectMode = () => {
-    setSelectMode(false);
-    setSelectedIds([]);
-  };
-
-  const shareShoppingList = async (ids?: number[]) => {
-    const source = shelves.shopping ?? [];
-    const pick =
-      ids && ids.length > 0 ? source.filter((book) => ids.includes(book.id)) : source;
+  const shareShoppingList = async () => {
+    const pick = shelves.shopping ?? [];
     if (pick.length === 0) {
       showToast(t('library.shopping.toastShareEmpty'), 'info');
       return;
@@ -328,94 +300,7 @@ export default function LibraryScreen() {
     }
   };
 
-  const runShoppingBulk = async (
-    operation: 'TRANSFER_TO_LIBRARY' | 'REMOVE_FROM_SHOPPING'
-  ) => {
-    if (selectedIds.length === 0) {
-      showToast(t('library.shopping.emptySelect'), 'info');
-      return;
-    }
-    setBulkBusy(true);
-    try {
-      const result = await bulkShoppingAction({
-        operation,
-        bookIds: selectedIds,
-      });
-      await reloadAndBump();
-      exitSelectMode();
-      const transferred = result.transferred?.length ?? 0;
-      const already = result.alreadyInLibrary?.length ?? 0;
-      const removed = result.removedFromShopping?.length ?? 0;
-      const skipped = result.skipped?.length ?? 0;
-      if (operation === 'TRANSFER_TO_LIBRARY') {
-        if (transferred > 0) {
-          showToast(t('library.shopping.toastTransferred', { count: transferred }), 'success');
-        } else if (already > 0) {
-          showToast(t('library.shopping.toastAlreadyOwned', { count: already }), 'success');
-        } else if (skipped > 0) {
-          showToast(
-            t('library.shopping.toastPartial', { ok: 0, skip: skipped }),
-            'info'
-          );
-        } else {
-          showToast(t('library.shopping.toastTransferred', { count: removed }), 'success');
-        }
-      } else {
-        showToast(t('library.shopping.toastRemoved', { count: removed }), 'success');
-      }
-    } catch (e) {
-      showToast(extractApiErrorMessage(e, t('library.shopping.toastError')), 'error');
-    } finally {
-      setBulkBusy(false);
-    }
-  };
-
-  const confirmTransferToLibrary = () => {
-    if (selectedIds.length === 0) {
-      showToast(t('library.shopping.emptySelect'), 'info');
-      return;
-    }
-    Alert.alert(
-      t('library.shopping.confirmTransferTitle'),
-      t('library.shopping.confirmTransferMessage', { count: selectedIds.length }),
-      [
-        { text: t('common.cancel'), style: 'cancel' },
-        {
-          text: t('library.shopping.confirm'),
-          onPress: () => {
-            void runShoppingBulk('TRANSFER_TO_LIBRARY');
-          },
-        },
-      ]
-    );
-  };
-
-  const confirmRemoveFromShopping = () => {
-    if (selectedIds.length === 0) {
-      showToast(t('library.shopping.emptySelect'), 'info');
-      return;
-    }
-    Alert.alert(
-      t('library.shopping.confirmRemoveTitle'),
-      t('library.shopping.confirmRemoveMessage', { count: selectedIds.length }),
-      [
-        { text: t('common.cancel'), style: 'cancel' },
-        {
-          text: t('library.shopping.confirm'),
-          style: 'destructive',
-          onPress: () => {
-            void runShoppingBulk('REMOVE_FROM_SHOPPING');
-          },
-        },
-      ]
-    );
-  };
-
   const openQuickActions = (book: BookDto, shelf: LibraryShelfId) => {
-    if (selectMode) {
-      toggleSelected(book.id);
-      return;
-    }
     const favorited = (shelves.favorites ?? []).some((item) => item.id === book.id);
     const buttons: {
       text: string;
@@ -484,14 +369,6 @@ export default function LibraryScreen() {
 
     buttons.push({ text: t('common.cancel'), style: 'cancel' });
     Alert.alert(book.title, undefined, buttons);
-  };
-
-  const onBookPress = (book: BookDto) => {
-    if (selectMode) {
-      toggleSelected(book.id);
-      return;
-    }
-    router.push(`/book/${book.id}`);
   };
 
   if (!isAuthenticated) {
@@ -619,37 +496,15 @@ export default function LibraryScreen() {
                     <View style={styles.tools}>
                       <Pressable
                         accessibilityRole="button"
-                        accessibilityLabel={
-                          selectMode
-                            ? t('library.shopping.cancelSelect')
-                            : t('library.shopping.select')
-                        }
+                        accessibilityLabel={t('library.shopping.share')}
                         onPress={() => {
-                          if (selectMode) exitSelectMode();
-                          else setSelectMode(true);
+                          void shareShoppingList();
                         }}
                         hitSlop={8}
                         style={styles.toolHit}
                       >
-                        <FontAwesome
-                          name={selectMode ? 'times' : 'check-square-o'}
-                          size={16}
-                          color={colors.accent}
-                        />
+                        <FontAwesome name="share-alt" size={15} color={colors.accent} />
                       </Pressable>
-                      {!selectMode ? (
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={t('library.shopping.share')}
-                          onPress={() => {
-                            void shareShoppingList();
-                          }}
-                          hitSlop={8}
-                          style={styles.toolHit}
-                        >
-                          <FontAwesome name="share-alt" size={15} color={colors.accent} />
-                        </Pressable>
-                      ) : null}
                     </View>
                   ) : null}
                 </View>
@@ -662,9 +517,7 @@ export default function LibraryScreen() {
                   ) : (
                     <View>
                       <View style={styles.grid}>
-                        {shown.map((item) => {
-                          const selected = isShoppingShelf && selectedIds.includes(item.id);
-                          return (
+                        {shown.map((item) => (
                             <BookCard
                               key={item.id}
                               book={item}
@@ -672,23 +525,9 @@ export default function LibraryScreen() {
                               hideAuthor
                               hideRating
                               compact
-                              selected={selectMode && selected}
-                              onPress={
-                                isShoppingShelf && selectMode
-                                  ? () => onBookPress(item)
-                                  : undefined
-                              }
-                              onLongPress={() => {
-                                if (isShoppingShelf && !selectMode) {
-                                  setSelectMode(true);
-                                  setSelectedIds([item.id]);
-                                  return;
-                                }
-                                openQuickActions(item, id);
-                              }}
+                              onLongPress={() => openQuickActions(item, id)}
                             />
-                          );
-                        })}
+                        ))}
                       </View>
                       {hidden > 0 || (showAllBooks && list.length > GRID_PREVIEW_LIMIT) ? (
                         <Pressable
@@ -712,60 +551,6 @@ export default function LibraryScreen() {
           })}
         </ScrollView>
       )}
-
-      {shoppingOpen && selectMode ? (
-        <View
-          style={[
-            styles.bulkBar,
-            {
-              backgroundColor: colors.surfaceElevated,
-              borderColor: colors.border,
-              paddingBottom: Math.max(insets.bottom, spacing.sm),
-            },
-          ]}
-        >
-          <AppText variant="caption" color={colors.textSecondary}>
-            {t('library.shopping.selectedCount', { count: selectedIds.length })}
-          </AppText>
-          <View style={styles.bulkActions}>
-            <Pressable
-              accessibilityRole="button"
-              disabled={bulkBusy}
-              onPress={confirmTransferToLibrary}
-              style={styles.bulkHit}
-            >
-              <FontAwesome name="book" size={14} color={colors.accent} />
-              <AppText variant="caption" color={colors.accent}>
-                {t('library.shopping.addToLibrary')}
-              </AppText>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              disabled={bulkBusy}
-              onPress={confirmRemoveFromShopping}
-              style={styles.bulkHit}
-            >
-              <FontAwesome name="trash-o" size={14} color={colors.danger} />
-              <AppText variant="caption" color={colors.danger}>
-                {t('library.shopping.removeSelected')}
-              </AppText>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              disabled={bulkBusy}
-              onPress={() => {
-                void shareShoppingList(selectedIds);
-              }}
-              style={styles.bulkHit}
-            >
-              <FontAwesome name="share-alt" size={14} color={colors.accent} />
-              <AppText variant="caption" color={colors.accent}>
-                {t('library.shopping.share')}
-              </AppText>
-            </Pressable>
-          </View>
-        </View>
-      ) : null}
 
       <ProgressModal
         visible={!!progressBook}

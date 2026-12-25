@@ -343,6 +343,7 @@
     "email": "E-posta",
     "changePhoto": "Fotoğrafı değiştir",
     "photoPermission": "Fotoğraf seçmek için izin gerekli.",
+    "photoFailed": "Fotoğraf seçilemedi. Başka bir görsel dene.",
     "invalidGoal": "Geçerli bir yıllık hedef gir.",
     "bio": "Hakkında",
     "location": "Konum",

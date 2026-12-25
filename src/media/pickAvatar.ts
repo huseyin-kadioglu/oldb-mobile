@@ -19,14 +19,18 @@ export async function pickAvatarImage(): Promise<PickedAvatar | null> {
   const result = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ['images'],
     allowsEditing: false,
-    quality: 0.8,
+    quality: 0.7,
+    // iPhone photos are often HEIC; ask for a JPEG/PNG the API can store.
+    preferredAssetRepresentationMode:
+      ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
   });
   if (result.canceled || !result.assets?.[0]) return null;
 
   const asset = result.assets[0];
+  const png = (asset.mimeType || '').toLowerCase().includes('png');
   return {
     uri: asset.uri,
-    name: asset.fileName || 'avatar.jpg',
-    type: asset.mimeType || 'image/jpeg',
+    name: png ? 'avatar.png' : 'avatar.jpg',
+    type: png ? 'image/png' : 'image/jpeg',
   };
 }
